@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Client Portal Admin</title><link rel="stylesheet" href="/style.css"><script src="/ui.js"></script></head>
+<body>
+<div id="app"></div>
+<script src="/api-client.js"></script>
+<script>
+// Trang quản trị. Mọi dữ liệu lấy qua AdminAPI (public/api-client.js) theo contract/openapi.json.
+// Chữ hiển thị lấy từ UI.t (public/ui.js), đổi VI/EN và sáng/tối ngay trên header.
+const $ = (s, el = document) => el.querySelector(s);
+const { t, esc } = UI;
+const API = window.AdminAPI;
+const dur = (a, b) => { if (!a || !b) return ''; const s = Math.round((new Date(b) - new Date(a)) / 1000); return s < 60 ? s + 's' : Math.round(s / 60) + ' ' + t('minutes'); };
+let data, tab = 'dashboard', timer, screen = 'login', loginErr = null;
+let dash = null, detail = null;            // tab Tổng quan: dữ liệu tổng hợp và dự án đang xem chi tiết
+let runPage = 1, runs = null;               // tab Đồng bộ dữ liệu
+
+const ctl = () => `<div class="ctl">${UI.controls()}</div>`;
+const redraw = () => (screen === 'login' ? loginView(loginErr) : render());
+const bind = () => UI.bindControls(document, redraw);
+
+async function start() {
+  const r = await API.getAdminOverview();
+  if (r.status === 401) return loginView();
+  data = r.data; render();
+  clearTimeout(timer); timer = setTimeout(tick, 15000);
+}
+// Tự làm mới phần trạng thái đồng bộ; tab Tổng quan không tự vẽ lại để không mất chi tiết đang xem
+async function tick() {
+  const r = await API.getAdminOverview();
+  if (r.status === 401) return loginView();
+  data = r.data;
+  if (tab === 'pipeline') { await loadRuns(); render(); } else if (tab !== 'dashboard') render(); else $('#plchip') && ($('#plchip').outerHTML = plChip());
+  timer = setTimeout(tick, 15000);
+}
+function loginView(err) {
+  screen = 'login'; loginErr = err || null; clearTimeout(timer);
+  $('#app').innerHTML = `<form class="login card" id="lf">${ctl()}<div class="logo">B</div><h2 style="margin:0">${t('adminTitle')}</h2>
+    <p class="muted">${t('adminPwHint')}</p>
+    <input type="password" id="pw" placeholder="${t('adminPwPh')}" aria-label="${t('adminPwPh')}" autofocus>
+    <button class="primary" style="width:100%;margin-top:10px">${t('signIn')}</button>${err ? `<div class="msg err">${esc(err)}</div>` : ''}</form>`;
+  bind();
+  $('#lf').onsubmit = async (e) => { e.preventDefault(); const r = await API.adminLogin($('#pw').value); r.status === 200 ? start() : loginView(r.data.error); };
+}
+function plChip() {
+  const v = data.pipeline || {}, alive = v.heartbeatAt && Date.now() - new Date(v.heartbeatAt) < 60e3;
+  const job = v.running ? t({ catalog: 'jobCatalog', details: 'jobDetails', project: 'jobProject' }[v.running.job] || 'jobProject') : '';
+  return `<span id="plchip" class="chip ${alive ? 'ok' : 'bad'}">${alive ? (v.running ? t('plRunning') + ': ' + esc(job) : t('plReady')) : t('plDown')}</span>`;
+}
+
+function render() {
+  screen = 'app';
+  const open = data.portals.filter((p) => !p.isClosed && !p.isDeleted), closed = data.portals.filter((p) => p.isClosed || p.isDeleted);
+  const tabs = [['dashboard', t('tabDashboard')], ['open', `${t('tabActive')} (${open.length})`], ['closed', `${t('tabClosed')} (${closed.length})`], ['pipeline', t('tabPipeline')]];
+  $('#app').innerHTML = `
+  <header class="top"><div class="logo">B</div><div><h1>${t('adminTitle')}</h1><div class="muted small">${t('adminSubtitle')}</div></div><div class="sp"></div>
+    ${plChip()}<button id="sync" class="primary" ${(data.pipeline || {}).running || (data.pipeline || {}).queued ? 'disabled' : ''}>⟳ ${(data.pipeline || {}).running || (data.pipeline || {}).queued ? t('syncBusy') : t('syncNow')}</button>${ctl()}<button id="lo" class="small">${t('signOut')}</button></header>
+  <nav class="tabs">${tabs.map(([k, n]) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}">${n}</button>`).join('')}</nav>
+  <main id="body"></main>`;
+  bind();
+  $('#lo').onclick = async () => { await API.adminLogout(); loginView(); };
+  $('#sync').onclick = async () => {
+    const b = $('#sync'); b.disabled = true; b.textContent = '⟳ ' + t('syncBusy');
+    const r1 = await API.requestPipelineRun('catalog'), r2 = await API.requestPipelineRun('details');
+    const bad = [r1, r2].find((r) => r.status !== 202);
+    if (bad) { alert(bad.data.error); b.disabled = false; b.textContent = '⟳ ' + t('syncNow'); }
+  };
+  document.querySelectorAll('nav.tabs button').forEach((b) => (b.onclick = async () => { tab = b.dataset.t; if (tab === 'dashboard') dash = null; if (tab === 'pipeline') await loadRuns(); render(); }));
+  const body = $('#body');
+  if (tab === 'dashboard') return dashboardView(body);
+  if (tab === 'open') body.innerHTML = summary(open, closed) + portalTable(open, false) + `<p class="muted small" style="margin-top:12px">${t('activeHint')}</p>`;
+  else if (tab === 'closed') body.innerHTML = summary(open, closed) + portalTable(closed, true) + `<p class="muted small" style="margin-top:12px">${t('closedHint')}</p>`;
+  else pipelineView(body);
+}
+function summary() {
+  const s = data.totals;
+  return `<div class="grid kpis" style="margin-bottom:16px">
+    <div class="card kpi"><span>${t('service')}</span><b style="font-size:17px">${esc(data.service.name)}</b><span>${t('serviceGroup')} ${esc(data.service.group)}</span></div>
+    <div class="card kpi"><span>${t('openProjects')}</span><b>${s.openProjects}</b></div>
+    <div class="card kpi"><span>${t('closedProjects')}</span><b>${s.closedProjects}</b></div>
+    <div class="card kpi"><span>${t('tasksIssues')}</span><b>${s.tasks} · ${s.issues}</b></div></div>`;
+}
+
+// ---------- Tổng quan (dashboard) ----------
+const DF0 = { q: '', sched: 'all', overdue: false, risk: false, req: false, sort: 'risk' };
+let df = { ...DF0 };
+const SCH = { ahead: 'ok', on_track: 'info', behind: 'bad', no_data: 'none' };
+function filtered() {
+  const q = df.q.trim().toLowerCase();
+  const rows = dash.projects.filter((p) => (!q || (p.name + ' ' + p.slug).toLowerCase().includes(q))
+    && (df.sched === 'all' || p.schedule === df.sched) && (!df.overdue || p.overdue > 0)
+    && (!df.risk || p.willMeet === false) && (!df.req || p.requestsPending > 0));
+  const score = (p) => (p.schedule === 'behind' ? 100 : 0) + (p.willMeet === false ? 50 : 0) + p.overdue * 5 + p.dueSoon;
+  const by = { risk: (x, y) => score(y) - score(x), pctAsc: (x, y) => x.pct - y.pct, pctDesc: (x, y) => y.pct - x.pct,
+    overdue: (x, y) => y.overdue - x.overdue, forecast: (x, y) => String(x.forecastDate || '9').localeCompare(String(y.forecastDate || '9')), name: (x, y) => x.name.localeCompare(y.name) };
+  return rows.sort(by[df.sort]);
+}
+const avg = (a) => (a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null);
+const tone = (v) => (v >= 80 ? 'ok' : v >= 50 ? 'warn' : 'bad');
+const ring = (v, c) => `<svg viewBox="0 0 36 36" class="ring ${c}" aria-hidden="true"><circle r="15.5" cx="18" cy="18" class="rb"/><circle r="15.5" cx="18" cy="18" class="rf" stroke-dasharray="${(Math.max(0, Math.min(100, v)) * 0.974).toFixed(1)} 100" transform="rotate(-90 18 18)"/></svg>`;
+const tile = (cls, icon, label, value, sub, extra = '') => `<div class="card kpi2 ${cls}"><div class="ic">${icon}</div><div class="kt"><span>${label}</span><b>${value}</b>${sub ? `<small>${sub}</small>` : ''}</div>${extra}</div>`;
+function donut(counts) {
+  const keys = ['ahead', 'on_track', 'behind', 'no_data'], total = keys.reduce((n, k) => n + counts[k], 0);
+  if (!total) return `<p class="muted small">${t('none')}</p>`;
+  const R = 52, C = 2 * Math.PI * R; let off = 0;
+  const arcs = keys.filter((k) => counts[k]).map((k) => {
+    const len = (counts[k] / total) * C, gap = counts[k] === total ? 0 : 3;
+    const el = `<circle r="${R}" cx="70" cy="70" class="dn ${SCH[k]}" stroke-dasharray="${Math.max(len - gap, 1)} ${C}" stroke-dashoffset="${-off}"><title>${esc(t('sch_' + k))}: ${counts[k]}</title></circle>`;
+    off += len; return el;
+  }).join('');
+  return `<div class="donut"><svg viewBox="0 0 140 140" role="img" aria-label="${esc(t('schedMix'))}"><circle r="${R}" cx="70" cy="70" class="dn bg"/><g transform="rotate(-90 70 70)">${arcs}</g><text x="70" y="70" class="dv" text-anchor="middle">${total}</text><text x="70" y="88" class="ct" text-anchor="middle">${esc(t('projectsShort'))}</text></svg>
+    <ul class="lg">${keys.map((k) => `<li><i class="${SCH[k]}"></i>${esc(t('sch_' + k))}<b>${counts[k]}</b></li>`).join('')}</ul></div>`;
+}
+function progressBars(rows) {
+  if (!rows.length) return `<p class="muted small">${t('none')}</p>`;
+  return `<div class="pbars">${rows.slice(0, 12).map((p) => `<div class="pb click" data-p="${esc(p.projectId)}" title="${esc(p.name)}: ${p.pct}%${p.expectedPct != null ? ' / ' + t('planPct', { n: p.expectedPct }) : ''}"><span class="nm">${esc(p.name)}</span><div class="trk"><i class="${SCH[p.schedule]}" style="width:${p.pct}%"></i>${p.expectedPct != null ? `<s style="left:${p.expectedPct}%"></s>` : ''}</div><b>${p.pct}%</b></div>`).join('')}</div>
+    <p class="muted small">${t('planLine')}${rows.length > 12 ? ' · ' + t('topN', { n: 12 }) : ''}</p>`;
+}
+async function dashboardView(body) {
+  if (detail) return projectDetail(body);
+  if (!dash) {
+    body.innerHTML = `<p class="muted">${t('calculating')}</p>`;
+    const r = await API.getAdminDashboard();
+    if (r.status === 401) return loginView();
+    if (r.status !== 200) { body.innerHTML = `<div class="msg err">${esc(r.data.error || t('loadFailed'))}</div>`; return; }
+    dash = r.data;
+  }
+  if (!dash.projects.length) { body.innerHTML = `<div class="card muted">${t('noProjects')}</div>`; return; }
+  const schedOpts = ['all', 'ahead', 'on_track', 'behind', 'no_data'];
+  const sorts = ['risk', 'pctAsc', 'pctDesc', 'overdue', 'forecast', 'name'];
+  body.innerHTML = `<div class="card fbar">
+      <input id="fq" type="search" placeholder="${esc(t('searchProject'))}" value="${esc(df.q)}">
+      <div class="seg" id="fs">${schedOpts.map((k) => `<button data-v="${k}" class="${df.sched === k ? 'on' : ''}">${k !== 'all' ? `<i class="dot ${SCH[k]}"></i>` : ''}${esc(k === 'all' ? t('all') : t('sch_' + k))}</button>`).join('')}</div>
+      ${['overdue', 'risk', 'req'].map((k) => `<label class="tg"><input type="checkbox" data-k="${k}" ${df[k] ? 'checked' : ''}>${t('f_' + k)}</label>`).join('')}
+      <label class="tg">${t('sortBy')} <select id="fo">${sorts.map((k) => `<option value="${k}" ${df.sort === k ? 'selected' : ''}>${t('sort_' + k)}</option>`).join('')}</select></label>
+      <span class="sp"></span><button id="fr" class="small">${t('resetFilter')}</button><button id="fl" class="small">⟳ ${t('reload')}</button></div>
+    <div id="dbody"></div>`;
+  const draw = () => drawDash(body);
+  $('#fq').oninput = (e) => { df.q = e.target.value; draw(); };
+  $('#fs').querySelectorAll('button').forEach((b) => (b.onclick = () => { df.sched = b.dataset.v; $('#fs').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); draw(); }));
+  body.querySelectorAll('.fbar [data-k]').forEach((c) => (c.onchange = () => { df[c.dataset.k] = c.checked; draw(); }));
+  $('#fo').onchange = (e) => { df.sort = e.target.value; draw(); };
+  $('#fr').onclick = () => { df = { ...DF0 }; dashboardView(body); };
+  $('#fl').onclick = () => { dash = null; dashboardView(body); };
+  draw();
+}
+function drawDash(body) {
+  const all = dash.projects, rows = filtered(), isAll = rows.length === all.length, s = dash.totals, wc = dash.trend.weekCompare;
+  const sum = (k) => rows.reduce((n, p) => n + p[k], 0);
+  const k = isAll ? { pct: s.pct, behind: s.behind, atRisk: s.atRisk, overdue: s.overdue, dueSoon: s.dueSoon, onTime: s.onTimeRate, req: s.requestsPending, unpl: s.unplannedPct }
+    : { pct: avg(rows.map((p) => p.pct)) ?? 0, behind: rows.filter((p) => p.schedule === 'behind').length, atRisk: rows.filter((p) => p.willMeet === false).length, overdue: sum('overdue'), dueSoon: sum('dueSoon'),
+      onTime: avg(rows.filter((p) => p.onTimeRate != null).map((p) => p.onTimeRate)), req: sum('requestsPending'), unpl: avg(rows.map((p) => p.unplannedPct)) ?? 0 };
+  const counts = { ahead: 0, on_track: 0, behind: 0, no_data: 0 }; rows.forEach((p) => counts[p.schedule]++);
+  const unTone = k.unpl > 50 ? 'bad' : k.unpl > 20 ? 'warn' : 'ok';
+  $('#dbody').innerHTML = `
+    <div class="dhead"><h2 class="pt">${t('dashTitle')}</h2><span class="chip info">${isAll ? t('projectsN', { n: all.length }) : t('shownOf', { n: rows.length, m: all.length })}</span>
+      ${wc && isAll ? `<span class="chip ${wc.pctDelta >= 0 ? 'ok' : 'bad'}">${t('vsLastWeek')}: ${UI.signed(wc.pctDelta)} ${t('pctPoints')}</span><span class="chip ok">${t('moreDone', { n: wc.doneDelta })}</span><span class="chip ${wc.overdueDelta > 0 ? 'bad' : 'ok'}">${t('overdueChange')} ${UI.signed(wc.overdueDelta)}</span>` : ''}</div>
+    <div class="hero">
+      <div class="hring">${ring(k.pct, 'w')}<b>${k.pct}%</b></div>
+      <div class="htxt"><span>${isAll ? t('avgProgress') : t('avgProgressFiltered')}</span><div class="hbig">${k.pct}%</div><small>${isAll ? s.tasks + ' ' + t('tasks_n') + ' · ' : ''}${t('projectsN', { n: rows.length })}</small></div>
+      <div class="hstats">${['ahead', 'on_track', 'behind', 'no_data'].map((x) => `<div><i class="dot ${SCH[x]}"></i>${esc(t('sch_' + x))}<b>${counts[x]}</b></div>`).join('')}</div>
+    </div>
+    <div class="grid kpis">
+      ${tile(k.behind ? 'bad' : 'ok', '⚑', t('behindProjects'), k.behind, '/ ' + rows.length)}
+      ${tile(k.atRisk ? 'bad' : 'ok', '⚠', t('atRiskProjects'), k.atRisk, '/ ' + rows.length)}
+      ${tile(k.overdue ? 'bad' : 'ok', '⏰', t('overdue'), k.overdue, t('dueSoon') + ': ' + k.dueSoon)}
+      ${tile(k.onTime == null ? 'none' : tone(k.onTime), '✓', t('onTimeRate'), k.onTime != null ? k.onTime + '%' : '—', '', k.onTime != null ? ring(k.onTime, tone(k.onTime)) : '')}
+      ${tile(k.req ? 'violet' : 'none', '✉', t('pendingReq'), k.req, '')}
+      ${tile(unTone, '▦', t('unplanned'), k.unpl + '%', t('planQuality'), ring(k.unpl, unTone))}
+    </div>
+    <div class="dgrid">
+      <div class="card"><h3>${t('schedMix')}</h3>${donut(counts)}</div>
+      <div class="card"><h3>${t('progressByProject')}</h3>${progressBars(rows)}</div>
+      <div class="card"><h3>${t('trendPct')} <span class="muted small">${t('fromSnapshot')}</span></h3>${UI.trendChart(dash.trend.series)}${isAll ? '' : `<p class="muted small">${t('trendAllNote')}</p>`}</div>
+    </div>
+    <h3 style="margin:20px 0 10px">${t('byProject')} <span class="muted small">· ${rows.length}</span></h3>
+    ${rows.length ? `<div class="tbl"><table><thead><tr><th>${t('project')}</th><th>${t('progress')}</th><th>${t('plan')}</th><th>${t('overdue')}</th><th>${t('dueSoon')}</th><th>${t('onTimeRate')}</th><th>${t('forecast')}</th><th>${t('pendingReq')}</th><th>${t('unplanned')}</th></tr></thead><tbody>
+    ${rows.map((p) => `<tr class="click sch-${SCH[p.schedule]}" data-p="${esc(p.projectId)}" tabindex="0" title="${t('viewDetail')}">
+      <td><b>${esc(p.name)}</b><div class="muted small">${esc(p.slug)}</div></td>
+      <td style="min-width:130px">${p.pct}%<div class="bar plan"><i class="${SCH[p.schedule]}" style="width:${p.pct}%"></i>${p.expectedPct != null ? `<s style="left:${p.expectedPct}%"></s>` : ''}</div></td>
+      <td>${UI.schedChip(p.schedule)}</td>
+      <td>${p.overdue ? `<span class="chip bad">${p.overdue}</span>` : '<span class="muted">0</span>'}</td>
+      <td>${p.dueSoon ? `<span class="chip warn">${p.dueSoon}</span>` : '<span class="muted">0</span>'}</td>
+      <td>${p.onTimeRate != null ? `<span class="chip ${tone(p.onTimeRate)}">${p.onTimeRate}%</span>` : '—'}</td>
+      <td class="small">${UI.date(p.forecastDate)}${p.willMeet != null ? `<div><span class="chip ${p.willMeet ? 'ok' : 'bad'}">${p.willMeet ? '✓' : '!'} ${UI.date(p.target)}</span></div>` : ''}</td>
+      <td>${p.requestsPending ? `<span class="chip violet">${p.requestsPending}</span>` : '<span class="muted">0</span>'}</td>
+      <td>${p.unplannedPct}%</td></tr>`).join('')}</tbody></table></div>` : `<div class="card muted">${t('noMatch')}</div>`}`;
+  $('#dbody').querySelectorAll('[data-p]').forEach((el) => {
+    const go = () => { const p = dash.projects.find((x) => x.projectId === el.dataset.p); detail = { projectId: p.projectId, name: p.name, slug: p.slug }; projectDetail(body); };
+    el.onclick = go; el.onkeydown = (e) => { if (e.key === 'Enter') go(); };
+  });
+}
+async function projectDetail(body) {
+  body.innerHTML = `<p class="muted">${t('calculating')}</p>`;
+  const r = await API.getProjectInsights(detail.projectId);
+  if (r.status !== 200) { body.innerHTML = `<div class="msg err">${esc(r.data.error || t('loadFailed'))}</div>`; return; }
+  body.innerHTML = `<div class="flex" style="margin-bottom:12px"><button id="bk">${t('back')}</button><h2 class="pt" style="margin:0">${esc(detail.name)} <span class="muted small">· ${esc(detail.slug)}</span></h2></div>` + UI.renderInsights(r.data);
+  $('#bk').onclick = () => { detail = null; dashboardView(body); };
+}
+
+// ---------- Cổng đang mở / Dự án đã đóng ----------
+function portalTable(list, closed) {
+  const port = location.port ? ':' + location.port : '';
+  const link = (slug) => `${location.protocol}//${slug}.${data.rootDomain}${port}`;
+  if (!list.length) return `<div class="card muted">${closed ? t('noClosed') : t('noActive')}</div>`;
+  return `<div class="tbl"><table><thead><tr><th>${t('subdomain')}</th><th>${t('baseProject')}</th>${closed ? `<th>${t('closedAt')}</th>` : `<th>${t('customerPw')}</th><th>${t('managerKey')}</th>`}<th>${t('tabTasks')}</th><th>${t('pagesCol')}</th><th>${t('dataAtCol')}</th></tr></thead><tbody>
+  ${list.map((p) => `<tr>
+    <td>${closed ? `<b>${esc(p.slug)}</b>` : `<a href="${link(p.slug)}" target="_blank"><b>${esc(p.slug)}</b>.${esc(data.rootDomain)}</a>`}<div class="muted small">${esc(p.displayName)}</div></td>
+    <td>${p.projectUrl ? `<a href="${esc(p.projectUrl)}" target="_blank">${esc(p.projectName)}</a>` : esc(p.projectName)}<div class="muted small">${esc(p.serviceName)}</div>
+      ${p.isDeleted ? `<span class="chip bad">${t('notOnBase')}</span>` : ''}${!closed && !p.hasRequestGroup ? `<span class="chip warn">${t('missingReqGroup')}</span>` : ''}</td>
+    ${closed ? `<td class="small">${UI.time(p.closedAt)}<div class="muted">${p.status === -1 ? t('stArchived') : t('st10')}</div></td>` : `<td><code>${esc(p.password)}</code></td><td><code>${esc(p.managerKey)}</code></td>`}
+    <td class="small">${p.done}/${p.tasks} ${t('doneShort')}${p.overdue ? `<div style="color:var(--bad)">${t('overdueN', { n: p.overdue })}</div>` : ''}</td>
+    <td class="small">${p.pages}</td><td class="small muted">${UI.time(p.detailsSyncedAt)}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
+// ---------- Đồng bộ dữ liệu ----------
+async function loadRuns() {
+  const r = await API.listPipelineRuns(runPage);
+  if (r.status === 200) { runs = r.data; runPage = runs.page; }
+}
+function pipelineView(body) {
+  const v = data.pipeline || {};
+  const JOB = { catalog: t('jobCatalog'), details: t('jobDetails'), project: t('jobProject') };
+  const items = runs ? runs.items : [];
+  body.innerHTML = `<div class="row2">
+    <div class="card"><h3>${t('schedule')}</h3>
+      <p class="small">• ${t('manualOnly')}<br>• ${t('apiRate', { n: v.apiPerMinute ?? '?' })}<br>• ${t('heartbeat', { t: UI.time(v.heartbeatAt), n: v.queued ?? 0 })}</p>
+      <div id="rm"></div></div>
+    <div class="card"><h3>${t('runHistory')}</h3><table class="compact"><tbody>
+      ${items.map((r) => `<tr><td class="small nowrap">${UI.time(r.startedAt)}</td><td class="small">${esc(JOB[r.job] || r.job)}<div class="muted">${esc(t('trigger_' + r.trigger))}${r.stats ? ' · ' + t('apiCalls', { n: r.stats.apiCalls ?? 0 }) : ''}${r.stats && r.stats.newPortals && r.stats.newPortals.length ? ' · ' + t('newSlugs') + ': ' + esc(r.stats.newPortals.join(', ')) : ''}${r.stats && r.stats.closed && r.stats.closed.length ? ' · ' + t('justClosed') + ': ' + esc(r.stats.closed.join(', ')) : ''}</div>${r.error ? `<div class="small" style="color:var(--bad)">${esc(r.error)}</div>` : ''}</td>
+        <td><span class="chip ${r.status === 'succeeded' ? 'ok' : r.status === 'failed' ? 'bad' : 'info'}">${r.status === 'succeeded' ? t('runOk') : r.status === 'failed' ? t('runFailed') : t('runRunning')}</span><div class="muted small">${dur(r.startedAt, r.finishedAt)}</div></td></tr>`).join('') || `<tr><td class="muted">${t('noRuns')}</td></tr>`}
+    </tbody></table>
+    ${runs && runs.pages > 1 ? `<div class="pager"><span class="muted">${t('pageOf', { p: runs.page, n: runs.pages, t: runs.total })}</span>
+      <button id="pp" ${runs.page <= 1 ? 'disabled' : ''}>‹ ${t('prev')}</button><button id="pn" ${runs.page >= runs.pages ? 'disabled' : ''}>${t('next')} ›</button></div>` : ''}</div></div>`;
+  if ($('#pp')) $('#pp').onclick = async () => { runPage--; await loadRuns(); render(); };
+  if ($('#pn')) $('#pn').onclick = async () => { runPage++; await loadRuns(); render(); };
+}
+start();
+</script>
+</body></html>

@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Client Portal</title><link rel="stylesheet" href="/style.css"><script src="/ui.js"></script></head>
+<body>
+<div id="app"></div>
+<script src="/api-client.js"></script>
+<script>
+// Webapp của khách. Mọi dữ liệu lấy qua PortalAPI (public/api-client.js) theo contract/openapi.json.
+// Chữ hiển thị lấy từ UI.t (public/ui.js), đổi VI/EN và sáng/tối ngay trên header.
+const $ = (s, el = document) => el.querySelector(s);
+const { t, esc } = UI;
+const API = window.PortalAPI;
+const fmt = (d) => UI.date(d);
+const statusChip = UI.statusChip, isDone = UI.isDone;
+let meta, data, section = 'roadmap', tab = 'overview', lastLoginErr = null;
+let today = new Date().toISOString().slice(0, 10);
+let screen = 'loading'; // loading | notfound | closed | login | app
+
+function redraw() { ({ notfound: notFoundView, closed: closedView, login: () => loginView(lastLoginErr), app: render })[screen]?.(); }
+
+async function start() {
+  const r = await API.getPortalMeta();
+  if (r.status !== 200) return notFoundView();
+  meta = r.data;
+  document.documentElement.style.setProperty('--accent', meta.color);
+  document.title = meta.name + ' · ' + t('navRoadmap');
+  if (meta.closed) return closedView();
+  const p = await API.getPortalView();
+  if (p.status === 200) { setData(p.data); render(); } else loginView();
+}
+function setData(d) { data = d; today = d.today || today; }
+const ctl = () => `<div class="ctl">${UI.controls()}</div>`;
+const bind = () => UI.bindControls(document, redraw);
+
+function notFoundView() { screen = 'notfound'; $('#app').innerHTML = `<div class="login card">${ctl()}<h2>${t('portalNotFound')}</h2><p class="muted">${t('checkLink')}</p></div>`; bind(); }
+function closedView() { screen = 'closed'; $('#app').innerHTML = `<div class="login card">${ctl()}<div class="logo">${esc(meta.logo)}</div><h2>${esc(meta.name)}</h2><p class="muted">${t('portalClosedMsg')}</p></div>`; bind(); }
+
+function loginView(err) {
+  screen = 'login'; lastLoginErr = err || null;
+  $('#app').innerHTML = `<form class="login card" id="lf">${ctl()}
+    <div class="logo">${esc(meta.logo)}</div><h2 style="margin:0">${esc(meta.name)}</h2>
+    <p class="muted">${t('portalSubtitle')}</p>
+    <input type="password" id="pw" placeholder="${t('password')}" aria-label="${t('password')}" autofocus>
+    <button class="primary" style="width:100%;margin-top:10px">${t('enterPortal')}</button>
+    ${err ? `<div class="msg err">${esc(err)}</div>` : ''}</form>`;
+  bind();
+  $('#lf').onsubmit = async (e) => {
+    e.preventDefault();
+    const r = await API.portalLogin($('#pw').value);
+    if (r.status !== 200) return loginView(r.data.error);
+    setData((await API.getPortalView()).data); render();
+  };
+}
+
+async function refresh() {
+  const b = $('#rf'); b.disabled = true; b.textContent = t('refreshing');
+  const f = await API.refreshPortal();
+  if (f.status === 401) return loginView(t('sessionExpired'));
+  const r = await API.getPortalView();
+  if (r.status !== 200) return loginView(t('sessionExpired'));
+  setData(r.data); render();
+  if (f.data.status !== 'refreshed') {
+    const n = document.createElement('div'); n.className = 'msg ' + (f.data.status === 'skipped' ? 'ok' : 'err'); n.style.margin = '12px 24px 0';
+    n.textContent = f.data.status === 'skipped' ? t('refreshSkipped', { n: f.data.nextInSec }) : (f.data.message || f.data.error || t('refreshFailedShort'));
+    $('#view').before(n); setTimeout(() => n.remove(), 6000);
+  }
+}
+
+// Menu chính: Lộ trình triển khai | các trang tuỳ chỉnh | + Trang (người phụ trách)
+function render() {
+  screen = 'app';
+  const pages = data.portal.pages;
+  if (section.startsWith('page:') && !pages.some((p) => 'page:' + p.id === section)) section = 'roadmap';
+  const main = [['roadmap', t('navRoadmap')], ...pages.map((p) => ['page:' + p.id, p.name]), ...(data.role === 'manager' ? [['addpage', t('navAddPage')]] : [])];
+  const sub = [['overview', t('tabOverview')], ['timeline', t('tabTimeline')], ['tasks', t('tabTasks')], ['issues', t('tabIssues')], ['request', t('tabRequest')]];
+  $('#app').innerHTML = `
+    <header class="top"><div class="logo">${esc(data.portal.logo)}</div>
+      <div><h1>${esc(data.portal.name)}</h1><div class="muted small">${esc(data.project.name)}${data.role === 'manager' ? ' · <b>' + t('manager') + '</b>' : ''}</div></div>
+      <div class="sp"></div>
+      <span class="muted small">${data.syncedAt ? t('dataAt') + ' ' + UI.time(data.syncedAt) : t('noDataYet')}</span>
+      ${ctl()}<button id="rf">${t('refresh')}</button><button id="lo" class="small">${t('signOut')}</button></header>
+    <nav class="tabs main">${main.map(([k, n]) => `<button data-s="${esc(k)}" class="${k === section ? 'on' : ''}">${esc(n)}${data.role === 'manager' && k.startsWith('page:') ? `<span class="trash" data-del="${esc(k.slice(5))}" title="${t('delete')}" role="button" aria-label="${t('delete')}">🗑</span>` : ''}</button>`).join('')}</nav>
+    ${section === 'roadmap' ? `<nav class="tabs sub">${sub.map(([k, n]) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}">${n}</button>`).join('')}</nav>` : ''}
+    <main id="view"></main>`;
+  bind();
+  $('#rf').onclick = refresh;
+  $('#lo').onclick = async () => { await API.portalLogout(); loginView(); };
+  document.querySelectorAll('nav.main button').forEach((b) => (b.onclick = () => { section = b.dataset.s; render(); }));
+  document.querySelectorAll('nav.main [data-del]').forEach((s) => (s.onclick = async (e) => {
+    e.stopPropagation();
+    if (!confirm(t('confirmDeletePage'))) return;
+    const r = await API.deletePage(s.dataset.del);
+    if (r.status !== 200 && r.status !== 404) return alert(r.data.error);
+    setData((await API.getPortalView()).data); render();
+  }));
+  document.querySelectorAll('nav.sub button').forEach((b) => (b.onclick = () => { tab = b.dataset.t; render(); }));
+  const v = $('#view');
+  if (section === 'addpage') return addPageView(v);
+  if (section.startsWith('page:')) return pageView(v, pages.find((p) => 'page:' + p.id === section));
+  ({ overview, timeline, tasks: tasksView, issues: issuesView, request: requestView })[tab](v);
+}
+
+// ---------- Tổng quan: tóm tắt tiến độ cho khách ----------
+function overview(v) {
+  const ts = data.tasks.filter((x) => !x.parent);
+  const count = (s) => ts.filter((x) => x.status === s).length;
+  const done = ts.filter((x) => isDone(x.status)).length;
+  const pct = ts.length ? Math.round((done / ts.length) * 100) : 0;
+  const parts = [['overdue', 'bad'], ['in_progress', 'info'], ['pending', 'mute'], ['not_started', 'mute2'], ['done_late', 'late'], ['done', 'ok']].map(([s, c]) => ({ s, c, n: count(s) })).filter((x) => x.n);
+  const in7 = new Date(today); in7.setDate(in7.getDate() + 7); const d7 = in7.toISOString().slice(0, 10);
+  const upcoming = ts.filter((x) => !isDone(x.status) && x.status !== 'overdue' && x.deadline && x.deadline <= d7).sort((a, b) => a.deadline.localeCompare(b.deadline));
+  const overdue = ts.filter((x) => x.status === 'overdue');
+  const dates = ts.flatMap((x) => [x.start, x.deadline]).filter(Boolean).sort();
+  const list = (arr, empty) => arr.length ? `<table class="compact"><tbody>${arr.map((x) => `<tr><td class="muted small">${esc(x.code)}</td><td>${esc(x.name)}</td><td class="small nowrap">${fmt(x.deadline)}</td></tr>`).join('')}</tbody></table>` : `<p class="muted small">${empty}</p>`;
+  v.innerHTML = `
+    <div class="grid kpis">
+      <div class="card kpi"><span>${t('progress')}</span><b>${pct}%</b><div class="bar"><i style="width:${pct}%"></i></div><span>${t('doneOf', { a: done, b: ts.length })}</span></div>
+      <div class="card kpi"><span>${t('overdue')}</span><b style="color:${overdue.length ? 'var(--bad)' : 'inherit'}">${overdue.length}</b><span>${t('overdueTasks')}</span></div>
+      <div class="card kpi"><span>${t('inProgress')}</span><b>${count('in_progress')}</b><span>${t('pendingRequests', { n: count('pending') })}</span></div>
+      <div class="card kpi"><span>${t('doneLate')}</span><b>${count('done_late')}</b><span>${t('afterDeadline')}</span></div>
+      <div class="card kpi"><span>${t('period')}</span><b style="font-size:17px">${fmt(dates[0])} → ${fmt(dates[dates.length - 1])}</b><span>${t('periodHint')}</span></div>
+    </div>
+    <div class="card" style="margin-top:16px"><h3>${t('byStatus')} <span class="muted small">(${ts.length} ${t('tasks_n')})</span></h3>
+      ${ts.length ? `<div class="stack">${parts.map((x) => `<i class="${x.c}" style="flex:${x.n}" title="${esc(UI.statusLabel(x.s))}: ${x.n} (${Math.round((x.n / ts.length) * 100)}%)"></i>`).join('')}</div>
+      <div class="legend">${parts.map((x) => `<span><i class="${x.c}"></i>${esc(UI.statusLabel(x.s))} <b>${x.n}</b></span>`).join('')}</div>` : `<p class="muted">${t('noTasks')}</p>`}</div>
+    <div class="row2" style="margin-top:16px">
+      <div class="card"><h3>${t('byGroup')}</h3>
+        ${data.phases.length ? data.phases.map((g) => { const d = g.tasks.filter((x) => isDone(x.status)).length; return `<div class="gp" title="${esc(UI.groupName(g.name))}: ${d}/${g.tasks.length}">
+          <div class="flex" style="justify-content:space-between"><span>${esc(UI.groupName(g.name))}</span><span class="small"><b>${g.pct}%</b> <span class="muted">· ${d}/${g.tasks.length}</span></span></div>
+          <div class="bar"><i style="width:${g.pct}%"></i></div></div>`; }).join('') : `<p class="muted small">${t('none')}</p>`}</div>
+      <div class="card"><h3 style="color:var(--bad)">${t('overdue')} (${overdue.length})</h3>${list(overdue, t('noOverdue'))}
+        <h3 style="margin-top:16px">${t('dueIn7')} (${upcoming.length})</h3>${list(upcoming, t('noDue'))}</div>
+    </div>
+    ${data.project.hasRequestGroup ? '' : `<div class="msg err" style="margin-top:16px">${t('noRequestGroup')}</div>`}`;
+}
+
+// ---------- Lộ trình: Gantt theo nhóm công việc, lọc theo khoảng thời gian ----------
+let gZoom = 'month', gFrom = null, gTo = null; const gOpen = new Set();
+function timeline(v) {
+  const ph = data.phases; if (!ph.length) { v.innerHTML = `<p class="muted">${t('noTimeline')}</p>`; return; }
+  const D = (x) => new Date(x + 'T00:00:00'), DAY = 864e5, iso = (d) => d.toISOString().slice(0, 10);
+  const vn = UI.dayMonth;
+  // Mặc định: min(start) .. max(deadline/end)
+  const all = ph.flatMap((p) => p.tasks.flatMap((x) => [x.start, x.end])).filter(Boolean).sort();
+  const from = D(gFrom || all[0] || today), to = D(gTo || all[all.length - 1] || today);
+  if (to < from) to.setTime(from.getTime());
+  const inRange = (s, e) => s && (e || s) >= iso(from) && s <= iso(to);
+  const rows = [];
+  ph.forEach((p, i) => {
+    const ts = p.tasks.filter((x) => inRange(x.start || x.end, x.end || x.start));
+    const undated = p.tasks.filter((x) => !x.start && !x.end);
+    if (!ts.length && !(undated.length && !gFrom && !gTo)) return;
+    rows.push({ kind: 'ph', i, name: UI.groupName(p.name), start: p.start, end: p.end, pct: p.pct, n: p.tasks.length });
+    if (gOpen.has(i)) [...ts, ...(gFrom || gTo ? [] : undated)].forEach((x) => rows.push({ kind: 't', name: x.name, code: x.code, start: x.start || x.end, end: x.end || x.start, status: x.status, pct: isDone(x.status) ? 100 : 0 }));
+  });
+  const range = (r) => r.start ? `${vn(D(r.start))} – ${vn(D(r.end))}` : t('noDate');
+  const dayW = gZoom === 'month' ? 7 : 28;
+  const axFrom = new Date(from); axFrom.setDate(axFrom.getDate() - 7);
+  const axTo = new Date(to); axTo.setDate(axTo.getDate() + 14);
+  const W = Math.round((axTo - axFrom) / DAY) * dayW;
+  const x = (d) => Math.round(((d - axFrom) / DAY) * dayW);
+  const clip = (d) => new Date(Math.min(Math.max(d, axFrom), axTo));
+  let months = '', ticks = '', grid = '';
+  let band = 0;
+  for (let d = new Date(axFrom.getFullYear(), axFrom.getMonth(), 1); d < axTo; d.setMonth(d.getMonth() + 1)) {
+    const nx = new Date(d.getFullYear(), d.getMonth() + 1, 1), l = Math.max(0, x(d)), r = Math.min(W, x(nx));
+    if (r - l > 0) { months += `<div class="gm" style="left:${l}px;width:${r - l}px">${r - l >= 56 ? esc(UI.monthLabel(d)) : ''}</div>`; if (band++ % 2) grid += `<div class="gband" style="left:${l}px;width:${r - l}px"></div>`; }
+  }
+  for (let d = new Date(axFrom); d < axTo; d.setDate(d.getDate() + 1)) {
+    if (gZoom === 'week' && (d.getDay() === 0 || d.getDay() === 6)) grid += `<div class="gwk" style="left:${x(d)}px;width:${dayW}px"></div>`;
+    if (gZoom === 'week' || d.getDay() === 1) { ticks += `<div class="gt" style="left:${x(d)}px">${d.getDate()}</div>`; grid += `<div class="gg" style="left:${x(d)}px"></div>`; }
+  }
+  const vis = ph.filter((p, i) => rows.some((r) => r.kind === 'ph' && r.i === i));
+  const tot = vis.length ? vis.reduce((a, p) => a + p.pct, 0) / vis.length : 0;
+  const now = D(today), nowIn = now >= axFrom && now <= axTo;
+  v.innerHTML = `<div class="card gx">
+    <div class="gbar"><span class="gdate">📅 ${UI.date(iso(from))} → ${UI.date(iso(to))}</span><span class="chip info">${vis.length} ${t('groupsN')}</span><span class="sp"></span>
+      <div class="gmini"><i style="width:${Math.round(tot)}%"></i></div><b>${Math.round(tot)}%</b><span class="muted">${t('completed')}</span>
+      <select id="gz" aria-label="Zoom"><option value="month" ${gZoom === 'month' ? 'selected' : ''}>${t('month')}</option><option value="week" ${gZoom === 'week' ? 'selected' : ''}>${t('week')}</option></select>
+      <button id="gtoday">${t('today')}</button></div>
+    <div class="gfilter"><label for="gf">${t('from')}</label><input type="date" id="gf" value="${iso(from)}"><label for="gt">${t('to')}</label><input type="date" id="gt" value="${iso(to)}">
+      <button id="greset" ${gFrom || gTo ? '' : 'disabled'}>${t('reset')}</button><span class="muted small">${t('timelineHint')}</span></div>
+    ${rows.length ? `<div class="gbody"><div class="gleft"><div class="ghead"><span>${t('groupAndTask')}</span><span>${t('done')}</span></div>
+      ${rows.map((r) => r.kind === 'ph'
+        ? `<div class="grow gc${r.i % 6}" data-g="${r.i}" style="cursor:pointer"><div><b>${gOpen.has(r.i) ? '▾' : '▸'} ${esc(r.name)}</b><div class="muted small">${range(r)} · ${r.n} ${t('tasks_n')}</div></div><span class="gpct ${r.pct >= 100 ? 'ok' : r.pct > 0 ? 'info' : 'none'}">${r.pct}%</span></div>`
+        : `<div class="grow gtask"><div class="ell"><span class="muted small">${esc(r.code)}</span> ${esc(r.name)}<div class="muted small">${range(r)}</div></div>${statusChip(r.status)}</div>`).join('')}</div>
+      <div class="gright" id="gr"><div style="width:${W}px;position:relative">
+        <div class="ghead gtime"><div class="gmrow">${months}</div><div class="gtrow">${ticks}</div></div>
+        <div class="glines" style="height:${rows.length * 56}px">${grid}
+          ${rows.map((r, i) => { if (!r.start) return ''; const s = clip(D(r.start)), e = clip(D(r.end)); const l = x(s), w = Math.max(dayW, x(e) - l + dayW);
+            return `<div class="gseg${r.kind === 't' ? ' t ' + (UI.STATUS_CLASS[r.status] || '') : ' gc' + (r.i % 6)}" style="top:${i * 56 + (r.kind === 't' ? 24 : 19)}px;left:${l}px;width:${w}px" title="${esc(r.name)} · ${range(r)} · ${r.pct}%"><i style="width:${r.pct}%"></i>${r.kind === 'ph' && w >= 60 ? `<em>${r.pct}%</em>` : ''}</div>`; }).join('')}
+          ${nowIn ? `<div class="gnow" style="left:${x(now)}px"><span>${t('today')} · ${vn(now)}</span></div>` : ''}</div></div></div></div>` : `<p class="muted" style="padding:16px">${t('noneInRange')}</p>`}</div>`;
+  const gr = $('#gr');
+  if (gr) gr.scrollLeft = Math.max(0, x(from) - 20);
+  $('#gz').onchange = (e) => { gZoom = e.target.value; timeline(v); };
+  $('#gtoday').onclick = () => gr && (gr.scrollLeft = Math.max(0, x(nowIn ? now : from) - gr.clientWidth / 3));
+  $('#gf').onchange = (e) => { gFrom = e.target.value || null; timeline(v); };
+  $('#gt').onchange = (e) => { gTo = e.target.value || null; timeline(v); };
+  $('#greset').onclick = () => { gFrom = gTo = null; timeline(v); };
+  v.querySelectorAll('[data-g]').forEach((el) => (el.onclick = () => { const i = +el.dataset.g; gOpen.has(i) ? gOpen.delete(i) : gOpen.add(i); timeline(v); }));
+}
+
+// ---------- Công việc: Quá hạn → Đang làm → Hoàn thành ----------
+function tasksView(v) {
+  const ts = data.tasks; // server đã sắp xếp
+  const roots = ts.filter((x) => !x.parent || !ts.some((p) => p.id === x.parent));
+  const buckets = [[t('st_overdue'), (s) => s === 'overdue'], [t('st_in_progress'), (s) => ['in_progress', 'pending', 'not_started'].includes(s)], [t('st_done'), isDone], [t('other'), () => true]];
+  const used = new Set();
+  const row = (x, l) => `<tr><td class="muted small nowrap">${esc(x.code)}</td>
+    <td style="padding-left:${10 + l * 22}px">${l ? '└ ' + esc(x.name) : '<b>' + esc(x.name) + '</b>'}${x.requester ? `<div class="muted small">${t('requester')}: ${esc(x.requester)}</div>` : ''}</td>
+    <td class="small muted">${esc(UI.groupName(x.group))}</td><td class="small nowrap">${fmt(x.start)}</td>
+    <td class="small nowrap" ${x.status === 'overdue' ? 'style="color:var(--bad);font-weight:600"' : ''}>${fmt(x.deadline)}</td>
+    <td class="small nowrap">${fmt(x.finished)}</td><td class="small">${esc(UI.person(x.assignee))}</td><td>${statusChip(x.status)}</td></tr>`;
+  const tree = (x, l = 0) => row(x, l) + ts.filter((c) => c.parent === x.id).map((c) => tree(c, l + 1)).join('');
+  const body = buckets.map(([name, test]) => {
+    const list = roots.filter((x) => !used.has(x.id) && test(x.status)); list.forEach((x) => used.add(x.id));
+    return list.length ? `<tr class="sect"><td colspan="8">${esc(name)} <span class="muted">(${list.length})</span></td></tr>` + list.map((x) => tree(x)).join('') : '';
+  }).join('');
+  v.innerHTML = `<div class="tbl"><table><thead><tr><th>${t('code')}</th><th>${t('task')}</th><th>${t('group')}</th><th>${t('start')}</th><th>${t('deadline')}</th><th>${t('finishedOn')}</th><th>${t('assignee')}</th><th>${t('status')}</th></tr></thead>
+    <tbody>${body || `<tr><td colspan="8" class="muted">${t('noTasks')}</td></tr>`}</tbody></table></div>
+    <p class="muted small">${t('lateNote')} ${statusChip('done_late')}.</p>`;
+}
+
+// ---------- Vấn đề ----------
+function issuesView(v) {
+  const items = [...data.issues, ...data.tasks.filter((x) => x.name.startsWith('[Issue] '))];
+  const cols = [[t('iss_overdue'), (s) => s === 'overdue'], [t('iss_open'), (s) => ['pending', 'not_started'].includes(s)], [t('iss_doing'), (s) => s === 'in_progress'], [t('iss_resolved'), isDone]];
+  v.innerHTML = `<div class="kanban">${cols.map(([c, f]) => { const it = items.filter((i) => f(i.status)); return `<div class="col"><h4>${c} <span class="muted">${it.length}</span></h4>
+    ${it.map((i) => `<div class="it"><div class="muted small">${esc(i.code)}</div>${esc(i.name.replace(/^\[Issue\] /, ''))}<div class="flex small" style="margin-top:4px">${statusChip(i.status)}<span class="muted">${esc(UI.person(i.assignee))}</span></div></div>`).join('')}</div>`; }).join('')}</div>`;
+}
+
+// ---------- Trang tuỳ chỉnh ----------
+function pageView(v, p) {
+  if (!p) { v.innerHTML = ''; return; }
+  if (p.type === 'html') { v.innerHTML = `<iframe class="page" sandbox="allow-scripts allow-popups" id="pf" title="${esc(p.name)}"></iframe>`; $('#pf').srcdoc = p.html; return; }
+  v.innerHTML = `<div class="flex" style="margin-bottom:10px"><span class="muted small">${t('embedBlocked')}</span><a href="${esc(p.url)}" target="_blank" rel="noopener"><button>${t('openNewTab')}</button></a></div>
+    <iframe class="page" src="${esc(p.url)}" title="${esc(p.name)}" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-popups allow-forms"></iframe>`;
+}
+function addPageView(v) {
+  const pages = data.portal.pages;
+  v.innerHTML = `<div class="row2">
+    <form class="card" id="pgf"><h3>${t('addPage')}</h3>
+      <label for="pn">${t('pageName')} *</label><input id="pn" maxlength="60" placeholder="${t('pageNamePh')}">
+      <label>${t('type')}</label><div class="flex"><label class="radio"><input type="radio" name="pt" value="embed" checked> ${t('embedLink')}</label><label class="radio"><input type="radio" name="pt" value="html"> ${t('importHtml')}</label></div>
+      <div id="pe"><label for="pu">${t('httpsLink')} *</label><input id="pu" placeholder="https://lookerstudio.google.com/embed/..."></div>
+      <div id="ph" style="display:none"><label for="pfile">${t('htmlFile')} *</label><input type="file" id="pfile" accept=".html,.htm,text/html"></div>
+      <p class="muted small">${t('pageHint')}</p>
+      <button class="primary">${t('addPage')}</button><div id="pm"></div></form>
+    <div class="card"><h3>${t('existingPages')} (${pages.length})</h3>
+      ${pages.length ? `<table><tbody>${pages.map((p) => `<tr><td><b>${esc(p.name)}</b><div class="muted small">${p.type === 'html' ? t('htmlFile') : esc(p.url)}</div></td><td style="text-align:right"><button class="danger small" data-del="${esc(p.id)}">${t('delete')}</button></td></tr>`).join('')}</tbody></table>` : `<p class="muted">${t('none')}</p>`}</div></div>`;
+  const type = () => v.querySelector('input[name=pt]:checked').value;
+  v.querySelectorAll('input[name=pt]').forEach((r) => (r.onchange = () => { $('#pe').style.display = type() === 'embed' ? '' : 'none'; $('#ph').style.display = type() === 'html' ? '' : 'none'; }));
+  $('#pgf').onsubmit = async (e) => {
+    e.preventDefault();
+    const body = { name: $('#pn').value, type: type() };
+    if (body.type === 'embed') body.url = $('#pu').value.trim();
+    else { const f = $('#pfile').files[0]; if (!f) { $('#pm').innerHTML = `<div class="msg err">${t('pickFile')}</div>`; return; } body.html = await f.text(); }
+    const r = await API.createPage(body);
+    if (r.status !== 201) { $('#pm').innerHTML = `<div class="msg err">${esc(r.data.error)}</div>`; return; }
+    setData((await API.getPortalView()).data); section = 'page:' + r.data.id; render();
+  };
+  v.querySelectorAll('[data-del]').forEach((b) => (b.onclick = async () => {
+    if (!confirm(t('confirmDeletePage'))) return;
+    await API.deletePage(b.dataset.del); setData((await API.getPortalView()).data); render();
+  }));
+}
+
+// ---------- Giao việc: đủ các trường của task/create ----------
+async function requestView(v) {
+  const mine = data.tasks.filter((x) => x.requester).sort((a, b) => b.createdAt - a.createdAt);
+  v.innerHTML = `<div class="row2">
+    <form class="card" id="rq"><h3>${t('requestTitle')}</h3><p class="muted small">${t('requiredHint')}</p>
+      <div class="f2"><div><label for="ty">${t('type')}</label><select id="ty"><option value="task">${t('kindTask')}</option><option value="issue">${t('kindIssue')}</option></select></div>
+        <div><label>${t('workGroup')}</label><input disabled value="Yêu cầu từ khách hàng"></div></div>
+      <label for="ti">${t('reqName')} *</label><input id="ti" maxlength="500" required>
+      <label for="rqr">${t('requester')} *</label><input id="rqr" placeholder="${t('yourName')}" required>
+      <label for="ct">${t('description')}</label><textarea id="ct" rows="3" placeholder="${t('descPh')}"></textarea>
+      <div class="f2"><div><label for="sd">${t('startDate')}</label><input type="date" id="sd"></div><div><label for="dl">${t('deadline')}</label><input type="date" id="dl"></div></div>
+      <div class="f2"><div><label for="pr">${t('priority')}</label><select id="pr"><option value="">${t('notChosen')}</option><option value="-1">${t('pr_none')}</option><option value="0">${t('pr_low')}</option><option value="1">${t('pr_med')}</option><option value="2">${t('pr_high')}</option><option value="3">${t('pr_urgent')}</option></select></div>
+        <div><label for="pa">${t('parentTask')}</label><select id="pa"><option value="">${t('noParent')}</option></select></div></div>
+      <div class="f2"><div><label for="as">${t('doer')}</label><select id="as"></select></div><div><label for="ow">${t('dri')}</label><select id="ow"></select></div></div>
+      <div id="stw" style="display:none"><label for="st">${t('stage')}</label><select id="st"><option value="">${t('notChosen')}</option></select></div>
+      <p class="muted small">${t('requestHint')}</p>
+      <button class="primary" id="sb" disabled>${t('loading')}</button><div id="rm"></div></form>
+    <div class="card"><h3>${t('sentRequests')} (${mine.length})</h3>${mine.length ? `<table><tbody>${mine.map((x) => `<tr><td class="small muted nowrap">${esc(x.code)}</td><td>${esc(x.name)}<div class="muted small">${esc(x.requester)}${x.deadline ? ' · ' + t('dueOn') + ' ' + fmt(x.deadline) : ''}</div></td><td>${statusChip(x.status)}</td></tr>`).join('')}</tbody></table>` : `<p class="muted">${t('none')}</p>`}
+      <p class="muted small">${t('refreshHint')}</p></div></div>`;
+  const o = await API.getRequestOptions();
+  if (o.status !== 200) { $('#rm').innerHTML = `<div class="msg err">${t('formLoadFailed')}: ${esc(o.data.error)}</div>`; return; }
+  const opt = o.data;
+  if (!opt.group) { $('#sb').textContent = t('cannotRequest'); $('#rm').innerHTML = `<div class="msg err">${t('noRequestGroup')}</div>`; return; }
+  const users = opt.users.map((u) => `<option value="${u.id}" ${u.id === opt.creatorId ? 'selected' : ''}>${esc(u.name)}${u.id === opt.creatorId ? ' (' + t('projectCreator') + ')' : ''}</option>`).join('');
+  $('#as').innerHTML = users; $('#ow').innerHTML = users;
+  $('#pa').innerHTML += opt.parents.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+  if (opt.stages.length) { $('#stw').style.display = ''; $('#st').innerHTML += opt.stages.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join(''); }
+  $('#sb').disabled = false; $('#sb').textContent = t('send');
+  $('#rq').onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = $('#sb'); btn.disabled = true; btn.textContent = t('sending');
+    const num = (x) => (x === '' || x == null ? null : Number(x));
+    const body = { type: $('#ty').value, title: $('#ti').value, requester: $('#rqr').value, content: $('#ct').value || null,
+      startDate: $('#sd').value || null, deadline: $('#dl').value || null, priority: num($('#pr').value),
+      parentId: $('#pa').value || null, assigneeId: num($('#as').value), ownerId: num($('#ow').value), stageId: $('#st').value || null };
+    const r = await API.createRequest(body);
+    btn.disabled = false; btn.textContent = t('send');
+    if (r.status !== 200) { $('#rm').innerHTML = `<div class="msg err">${esc(r.data.error || t('sendFailed'))}</div>`; return; }
+    const m = `${r.data.duplicate ? t('alreadySent') : t('sent')}: ${esc(r.data.code)} · ${t('st_pending')}`;
+    await API.refreshPortal(); const p = await API.getPortalView(); if (p.status === 200) setData(p.data);
+    render(); $('#rm').innerHTML = `<div class="msg ok">${m}</div>`;
+  };
+}
+start();
+</script>
+</body></html>

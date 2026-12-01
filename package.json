@@ -1,0 +1,12 @@
+{
+  "name": "client-portal",
+  "version": "0.4.0",
+  "private": true,
+  "description": "Client Portal: webapp theo dõi tiến độ triển khai cho từng project trong service Triển khai KH. Chỉ chạy bằng docker compose (./run.sh).",
+  "dependencies": {
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1",
+    "pg": "^8.13.1"
+  },
+  "engines": { "node": ">=20" }
+}

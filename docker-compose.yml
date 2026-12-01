@@ -1,0 +1,53 @@
+# Client Portal: Postgres + web (portal/admin) + pipeline chạy ngầm (Base Project → Postgres).
+# Quản lý bằng ./run.sh hoặc .\run.ps1, không gọi trực tiếp từng service.
+name: client-portal
+
+x-app: &app
+  build: .
+  env_file: .env
+  environment:
+    DATABASE_URL: postgres://${POSTGRES_USER:-portal}:${POSTGRES_PASSWORD:?chạy ./run.sh để sinh}@postgres:5432/${POSTGRES_DB:-portal}
+    BASE_TOKEN_FILE: /run/secrets/base_token
+    TZ: Asia/Ho_Chi_Minh
+  volumes:
+    - ./${BASE_TOKEN_FILE:-token/base_v3_project}:/run/secrets/base_token:ro
+  depends_on:
+    postgres: { condition: service_healthy }
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-portal}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?chạy ./run.sh để sinh}
+      POSTGRES_DB: ${POSTGRES_DB:-portal}
+      TZ: Asia/Ho_Chi_Minh
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-55434}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-portal} -d ${POSTGRES_DB:-portal}"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  web:
+    <<: *app
+    command: ["node", "server.js"]
+    ports:
+      - "${PORT:-4000}:4000"
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-portal}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-portal}
+      BASE_TOKEN_FILE: /run/secrets/base_token
+      TZ: Asia/Ho_Chi_Minh
+      PORT: "4000"
+
+  pipeline:
+    <<: *app
+    command: ["node", "pipeline/worker.js"]
+
+volumes:
+  pgdata:

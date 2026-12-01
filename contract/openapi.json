@@ -1,0 +1,2427 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Client Portal API",
+    "version": "2.1.0",
+    "description": "Contract duy nhất giữa frontend (public/) và backend (server.js). Frontend chỉ lấy dữ liệu qua các endpoint này, không truy cập database. Server chỉ định tuyến các operation khai báo ở đây và kiểm tra request/response theo schema. Endpoint /api/v1/portal/* xác định portal theo subdomain (<slug>.<ROOT_DOMAIN>) hoặc tham số ?portal=<slug>."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "portalSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "cp_<slug>"
+      },
+      "adminSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "cp_admin"
+      },
+      "adminToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "ADMIN_PASSWORD, dùng cho script vận hành (run.sh)"
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "Ok": {
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          }
+        }
+      },
+      "Date": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+        "description": "YYYY-MM-DD theo giờ Việt Nam"
+      },
+      "DateTime": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "format": "date-time"
+      },
+      "TaskStatus": {
+        "type": "string",
+        "enum": [
+          "overdue",
+          "in_progress",
+          "pending",
+          "not_started",
+          "done",
+          "done_late",
+          "failed",
+          "archived"
+        ],
+        "description": "Mã trạng thái hiển thị; frontend dịch theo ngôn ngữ. pending = yêu cầu của khách chờ tiếp nhận; done_late = xong sau hạn chót"
+      },
+      "Role": {
+        "type": "string",
+        "enum": [
+          "customer",
+          "manager"
+        ]
+      },
+      "Health": {
+        "type": "object",
+        "required": [
+          "ok",
+          "startedAt",
+          "db"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "startedAt": {
+            "type": "string"
+          },
+          "db": {
+            "type": "string"
+          },
+          "pipelineHeartbeat": {
+            "$ref": "#/components/schemas/DateTime"
+          },
+          "baseApi": {
+            "type": "string"
+          }
+        }
+      },
+      "PortalMeta": {
+        "type": "object",
+        "required": [
+          "slug",
+          "name",
+          "color",
+          "logo",
+          "closed"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
+          },
+          "logo": {
+            "type": "string"
+          },
+          "closed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Login": {
+        "type": "object",
+        "required": [
+          "password"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      },
+      "PortalSession": {
+        "type": "object",
+        "required": [
+          "role"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        }
+      },
+      "Page": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "type"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "embed",
+              "html"
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "html": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "Task": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "code",
+          "name",
+          "parent",
+          "kind",
+          "start",
+          "deadline",
+          "finished",
+          "assignee",
+          "priority",
+          "group",
+          "createdAt",
+          "status",
+          "requester"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "enum": [
+              "task",
+              "issue"
+            ]
+          },
+          "start": {
+            "$ref": "#/components/schemas/Date"
+          },
+          "deadline": {
+            "$ref": "#/components/schemas/Date"
+          },
+          "finished": {
+            "$ref": "#/components/schemas/Date"
+          },
+          "assignee": {
+            "type": "string",
+            "description": "'' = chưa giao"
+          },
+          "priority": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "group": {
+            "type": "string",
+            "description": "'' = chưa xếp nhóm"
+          },
+          "createdAt": {
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TaskStatus"
+          },
+          "requester": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "Phase": {
+        "type": "object",
+        "required": [
+          "name",
+          "start",
+          "end",
+          "pct",
+          "tasks"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "start": {
+            "$ref": "#/components/schemas/Date"
+          },
+          "end": {
+            "$ref": "#/components/schemas/Date"
+          },
+          "pct": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "code",
+                "name",
+                "start",
+                "end",
+                "status"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "start": {
+                  "$ref": "#/components/schemas/Date"
+                },
+                "end": {
+                  "$ref": "#/components/schemas/Date"
+                },
+                "status": {
+                  "$ref": "#/components/schemas/TaskStatus"
+                }
+              }
+            }
+          }
+        }
+      },
+      "PortalView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "portal",
+          "role",
+          "project",
+          "today",
+          "tasks",
+          "issues",
+          "groups",
+          "phases",
+          "syncedAt"
+        ],
+        "properties": {
+          "portal": {
+            "type": "object",
+            "required": [
+              "slug",
+              "name",
+              "color",
+              "logo",
+              "pages"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "slug": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "color": {
+                "type": "string"
+              },
+              "logo": {
+                "type": "string"
+              },
+              "pages": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "project": {
+            "type": "object",
+            "required": [
+              "name",
+              "hasRequestGroup",
+              "closed"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "hasRequestGroup": {
+                "type": "boolean"
+              },
+              "closed": {
+                "type": "boolean"
+              }
+            }
+          },
+          "today": {
+            "$ref": "#/components/schemas/Date"
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Task"
+            }
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Task"
+            }
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "phases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Phase"
+            }
+          },
+          "syncedAt": {
+            "$ref": "#/components/schemas/DateTime"
+          }
+        }
+      },
+      "RefreshResult": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "enum": [
+              "refreshed",
+              "skipped",
+              "failed"
+            ]
+          },
+          "nextInSec": {
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "RequestOptions": {
+        "type": "object",
+        "required": [
+          "creatorId",
+          "group",
+          "users",
+          "parents",
+          "stages"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "creatorId": {
+            "type": "integer"
+          },
+          "group": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "id",
+              "name"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "parents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "RequestInput": {
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "requester"
+        ],
+        "additionalProperties": false,
+        "description": "Các trường theo task/create của Base Project. Nhóm công việc luôn là “Yêu cầu từ khách hàng”.",
+        "properties": {
+          "type": {
+            "enum": [
+              "task",
+              "issue"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "\\S"
+          },
+          "requester": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "\\S"
+          },
+          "content": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 20000
+          },
+          "startDate": {
+            "$ref": "#/components/schemas/Date"
+          },
+          "deadline": {
+            "$ref": "#/components/schemas/Date"
+          },
+          "priority": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "enum": [
+              -1,
+              0,
+              1,
+              2,
+              3,
+              null
+            ]
+          },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "assigneeId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "ownerId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "stageId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "RequestResult": {
+        "type": "object",
+        "required": [
+          "code",
+          "duplicate"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "duplicate": {
+            "type": "boolean"
+          },
+          "taskId": {
+            "type": "string"
+          }
+        }
+      },
+      "PageInput": {
+        "type": "object",
+        "required": [
+          "name",
+          "type"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "pattern": "\\S"
+          },
+          "type": {
+            "enum": [
+              "embed",
+              "html"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "html": {
+            "type": "string",
+            "maxLength": 2000000
+          }
+        }
+      },
+      "Created": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "AdminPortal": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "slug",
+          "displayName",
+          "password",
+          "managerKey",
+          "projectId",
+          "projectName",
+          "projectUrl",
+          "serviceName",
+          "status",
+          "isClosed",
+          "isDeleted",
+          "closedAt",
+          "detailsSyncedAt",
+          "pages",
+          "tasks",
+          "done",
+          "overdue",
+          "hasRequestGroup"
+        ],
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "managerKey": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "projectName": {
+            "type": "string"
+          },
+          "projectUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serviceName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "isClosed": {
+            "type": "boolean"
+          },
+          "isDeleted": {
+            "type": "boolean"
+          },
+          "closedAt": {
+            "$ref": "#/components/schemas/DateTime"
+          },
+          "detailsSyncedAt": {
+            "$ref": "#/components/schemas/DateTime"
+          },
+          "pages": {
+            "type": "integer"
+          },
+          "tasks": {
+            "type": "integer"
+          },
+          "done": {
+            "type": "integer"
+          },
+          "overdue": {
+            "type": "integer"
+          },
+          "hasRequestGroup": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SyncRun": {
+        "type": "object",
+        "required": [
+          "id",
+          "job",
+          "trigger",
+          "status",
+          "startedAt",
+          "finishedAt",
+          "stats",
+          "error"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "job": {
+            "enum": [
+              "catalog",
+              "details",
+              "project"
+            ]
+          },
+          "trigger": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "succeeded",
+              "failed"
+            ]
+          },
+          "startedAt": {
+            "$ref": "#/components/schemas/DateTime"
+          },
+          "finishedAt": {
+            "$ref": "#/components/schemas/DateTime"
+          },
+          "stats": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "AdminOverview": {
+        "type": "object",
+        "required": [
+          "rootDomain",
+          "service",
+          "totals",
+          "portals",
+          "pipeline"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "rootDomain": {
+            "type": "string"
+          },
+          "service": {
+            "type": "object",
+            "required": [
+              "group",
+              "name"
+            ],
+            "properties": {
+              "group": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "totals": {
+            "type": "object",
+            "required": [
+              "openProjects",
+              "closedProjects",
+              "tasks",
+              "issues"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "openProjects": {
+                "type": "integer"
+              },
+              "closedProjects": {
+                "type": "integer"
+              },
+              "tasks": {
+                "type": "integer"
+              },
+              "issues": {
+                "type": "integer"
+              }
+            }
+          },
+          "portals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminPortal"
+            }
+          },
+          "pipeline": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "heartbeatAt",
+              "running",
+              "queued",
+              "apiPerMinute"
+            ],
+            "properties": {
+              "heartbeatAt": {
+                "$ref": "#/components/schemas/DateTime"
+              },
+              "running": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "queued": {
+                "type": "integer"
+              },
+              "apiPerMinute": {
+                "type": "number"
+              }
+            }
+          }
+        }
+      },
+      "RunInput": {
+        "type": "object",
+        "required": [
+          "job"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "job": {
+            "enum": [
+              "catalog",
+              "details"
+            ]
+          }
+        }
+      },
+      "Queued": {
+        "type": "object",
+        "required": [
+          "queued"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "queued": {
+            "const": true
+          }
+        }
+      },
+      "InsightTask": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "name",
+          "deadline",
+          "assignee",
+          "group"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "deadline": {
+            "$ref": "#/components/schemas/Date"
+          },
+          "assignee": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "daysLate": {
+            "type": "integer"
+          },
+          "daysLeft": {
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TaskStatus"
+          },
+          "requester": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "waitingDays": {
+            "type": "integer"
+          }
+        }
+      },
+      "Insights": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "today",
+          "schedule",
+          "onTime",
+          "overdue",
+          "risk7",
+          "velocity",
+          "forecast",
+          "groups",
+          "bottleneck",
+          "workload",
+          "requests",
+          "planning",
+          "trend"
+        ],
+        "properties": {
+          "today": {
+            "$ref": "#/components/schemas/Date"
+          },
+          "schedule": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "start",
+              "end",
+              "pct",
+              "expectedPct",
+              "gap",
+              "label"
+            ],
+            "properties": {
+              "start": {
+                "$ref": "#/components/schemas/Date"
+              },
+              "end": {
+                "$ref": "#/components/schemas/Date"
+              },
+              "pct": {
+                "type": "integer"
+              },
+              "expectedPct": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "gap": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "label": {
+                "enum": [
+                  "ahead",
+                  "on_track",
+                  "behind",
+                  "no_data"
+                ]
+              }
+            }
+          },
+          "onTime": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "done",
+              "measured",
+              "onTime",
+              "late",
+              "rate",
+              "avgLateDays",
+              "worst"
+            ],
+            "properties": {
+              "done": {
+                "type": "integer"
+              },
+              "measured": {
+                "type": "integer"
+              },
+              "onTime": {
+                "type": "integer"
+              },
+              "late": {
+                "type": "integer"
+              },
+              "rate": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "avgLateDays": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "worst": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/InsightTask"
+                }
+              }
+            }
+          },
+          "overdue": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "count",
+              "avgDays",
+              "items"
+            ],
+            "properties": {
+              "count": {
+                "type": "integer"
+              },
+              "avgDays": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/InsightTask"
+                }
+              }
+            }
+          },
+          "risk7": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "due",
+              "notStarted",
+              "items"
+            ],
+            "properties": {
+              "due": {
+                "type": "integer"
+              },
+              "notStarted": {
+                "type": "integer"
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/InsightTask"
+                }
+              }
+            }
+          },
+          "velocity": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "weeks",
+              "avgPerWeek",
+              "trend"
+            ],
+            "properties": {
+              "weeks": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "week",
+                    "done",
+                    "current"
+                  ],
+                  "properties": {
+                    "week": {
+                      "$ref": "#/components/schemas/Date"
+                    },
+                    "done": {
+                      "type": "integer"
+                    },
+                    "current": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              },
+              "avgPerWeek": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "trend": {
+                "enum": [
+                  "up",
+                  "down",
+                  "flat"
+                ]
+              }
+            }
+          },
+          "forecast": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "remaining",
+              "perWeek",
+              "date",
+              "target",
+              "willMeet",
+              "daysVsTarget"
+            ],
+            "properties": {
+              "remaining": {
+                "type": "integer"
+              },
+              "perWeek": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "date": {
+                "$ref": "#/components/schemas/Date"
+              },
+              "target": {
+                "$ref": "#/components/schemas/Date"
+              },
+              "willMeet": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "daysVsTarget": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            }
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "total",
+                "done",
+                "pct",
+                "expectedPct",
+                "overdue",
+                "open"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "total": {
+                  "type": "integer"
+                },
+                "done": {
+                  "type": "integer"
+                },
+                "pct": {
+                  "type": "integer"
+                },
+                "expectedPct": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "overdue": {
+                  "type": "integer"
+                },
+                "open": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "bottleneck": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "total",
+                  "done",
+                  "pct",
+                  "expectedPct",
+                  "overdue",
+                  "open"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "total": {
+                    "type": "integer"
+                  },
+                  "done": {
+                    "type": "integer"
+                  },
+                  "pct": {
+                    "type": "integer"
+                  },
+                  "expectedPct": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "overdue": {
+                    "type": "integer"
+                  },
+                  "open": {
+                    "type": "integer"
+                  }
+                }
+              }
+            ]
+          },
+          "workload": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "assignee",
+                "open",
+                "overdue",
+                "done"
+              ],
+              "properties": {
+                "assignee": {
+                  "type": "string"
+                },
+                "open": {
+                  "type": "integer"
+                },
+                "overdue": {
+                  "type": "integer"
+                },
+                "done": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "requests": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "total",
+              "pending",
+              "inProgress",
+              "done",
+              "avgAcceptHours",
+              "avgDoneDays",
+              "oldestPending"
+            ],
+            "properties": {
+              "total": {
+                "type": "integer"
+              },
+              "pending": {
+                "type": "integer"
+              },
+              "inProgress": {
+                "type": "integer"
+              },
+              "done": {
+                "type": "integer"
+              },
+              "avgAcceptHours": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "avgDoneDays": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "oldestPending": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/InsightTask"
+                }
+              }
+            }
+          },
+          "planning": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "total",
+              "noDeadline",
+              "noGroup",
+              "unplanned",
+              "unplannedPct",
+              "items"
+            ],
+            "properties": {
+              "total": {
+                "type": "integer"
+              },
+              "noDeadline": {
+                "type": "integer"
+              },
+              "noGroup": {
+                "type": "integer"
+              },
+              "unplanned": {
+                "type": "integer"
+              },
+              "unplannedPct": {
+                "type": "integer"
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/InsightTask"
+                }
+              }
+            }
+          },
+          "trend": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "series",
+              "weekCompare"
+            ],
+            "properties": {
+              "series": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "date",
+                    "pct",
+                    "overdue",
+                    "done",
+                    "total"
+                  ],
+                  "properties": {
+                    "date": {
+                      "$ref": "#/components/schemas/Date"
+                    },
+                    "pct": {
+                      "type": "integer"
+                    },
+                    "overdue": {
+                      "type": "integer"
+                    },
+                    "done": {
+                      "type": "integer"
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              },
+              "weekCompare": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "from",
+                      "pctDelta",
+                      "overdueDelta",
+                      "doneDelta"
+                    ],
+                    "properties": {
+                      "from": {
+                        "$ref": "#/components/schemas/Date"
+                      },
+                      "pctDelta": {
+                        "type": "integer"
+                      },
+                      "overdueDelta": {
+                        "type": "integer"
+                      },
+                      "doneDelta": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "AdminDashboard": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "today",
+          "totals",
+          "trend",
+          "projects"
+        ],
+        "properties": {
+          "today": {
+            "$ref": "#/components/schemas/Date"
+          },
+          "totals": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "projects",
+              "tasks",
+              "pct",
+              "behind",
+              "atRisk",
+              "overdue",
+              "dueSoon",
+              "onTimeRate",
+              "requestsPending",
+              "unplannedPct"
+            ],
+            "properties": {
+              "projects": {
+                "type": "integer"
+              },
+              "tasks": {
+                "type": "integer"
+              },
+              "pct": {
+                "type": "integer"
+              },
+              "behind": {
+                "type": "integer"
+              },
+              "atRisk": {
+                "type": "integer"
+              },
+              "overdue": {
+                "type": "integer"
+              },
+              "dueSoon": {
+                "type": "integer"
+              },
+              "onTimeRate": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "requestsPending": {
+                "type": "integer"
+              },
+              "unplannedPct": {
+                "type": "integer"
+              }
+            }
+          },
+          "trend": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "series",
+              "weekCompare"
+            ],
+            "properties": {
+              "series": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "date",
+                    "pct",
+                    "overdue",
+                    "done",
+                    "total"
+                  ],
+                  "properties": {
+                    "date": {
+                      "$ref": "#/components/schemas/Date"
+                    },
+                    "pct": {
+                      "type": "integer"
+                    },
+                    "overdue": {
+                      "type": "integer"
+                    },
+                    "done": {
+                      "type": "integer"
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              },
+              "weekCompare": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "from",
+                      "pctDelta",
+                      "overdueDelta",
+                      "doneDelta"
+                    ],
+                    "properties": {
+                      "from": {
+                        "$ref": "#/components/schemas/Date"
+                      },
+                      "pctDelta": {
+                        "type": "integer"
+                      },
+                      "overdueDelta": {
+                        "type": "integer"
+                      },
+                      "doneDelta": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "slug",
+                "projectId",
+                "name",
+                "pct",
+                "expectedPct",
+                "schedule",
+                "overdue",
+                "dueSoon",
+                "onTimeRate",
+                "forecastDate",
+                "target",
+                "willMeet",
+                "requestsPending",
+                "unplannedPct"
+              ],
+              "properties": {
+                "slug": {
+                  "type": "string"
+                },
+                "projectId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "pct": {
+                  "type": "integer"
+                },
+                "expectedPct": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "schedule": {
+                  "enum": [
+                    "ahead",
+                    "on_track",
+                    "behind",
+                    "no_data"
+                  ]
+                },
+                "overdue": {
+                  "type": "integer"
+                },
+                "dueSoon": {
+                  "type": "integer"
+                },
+                "onTimeRate": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "forecastDate": {
+                  "$ref": "#/components/schemas/Date"
+                },
+                "target": {
+                  "$ref": "#/components/schemas/Date"
+                },
+                "willMeet": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "requestsPending": {
+                  "type": "integer"
+                },
+                "unplannedPct": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      },
+      "RunPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "page",
+          "pageSize",
+          "total",
+          "pages",
+          "items"
+        ],
+        "properties": {
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "pages": {
+            "type": "integer"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncRun"
+            }
+          }
+        }
+      }
+    },
+    "responses": {
+      "Error": {
+        "description": "Lỗi",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/readyz": {
+      "get": {
+        "operationId": "health",
+        "tags": [
+          "system"
+        ],
+        "summary": "Sức khoẻ: database, nhịp tim pipeline; ?deep=1 gọi thử Base API",
+        "parameters": [
+          {
+            "name": "deep",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sẵn sàng",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chưa sẵn sàng",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/openapi.json": {
+      "get": {
+        "operationId": "getContract",
+        "tags": [
+          "system"
+        ],
+        "summary": "Contract này",
+        "responses": {
+          "200": {
+            "description": "OpenAPI",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/portal/meta": {
+      "get": {
+        "operationId": "getPortalMeta",
+        "tags": [
+          "portal"
+        ],
+        "summary": "Thông tin công khai của portal (trước đăng nhập)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalMeta"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/portal/session": {
+      "post": {
+        "operationId": "portalLogin",
+        "tags": [
+          "portal"
+        ],
+        "summary": "Đăng nhập bằng mật khẩu khách (customer) hoặc mã quản lý (manager)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Login"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Đã đăng nhập, đặt cookie cp_<slug>",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "portalLogout",
+        "tags": [
+          "portal"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/portal": {
+      "get": {
+        "operationId": "getPortalView",
+        "tags": [
+          "portal"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "summary": "Toàn bộ dữ liệu webapp: task, issue, nhóm, lộ trình, page. Không có chi phí, khoản thu, lãi lỗ, vai trò",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalView"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/portal/refresh": {
+      "post": {
+        "operationId": "refreshPortal",
+        "tags": [
+          "portal"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "summary": "Nút “Cập nhật”: kéo lại project từ Base (tối đa 1 lần / REFRESH_COOLDOWN_SEC)",
+        "responses": {
+          "200": {
+            "description": "Kết quả",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/portal/request-options": {
+      "get": {
+        "operationId": "getRequestOptions",
+        "tags": [
+          "portal"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "summary": "Lựa chọn cho form giao việc (người dùng, task cha, giai đoạn, nhóm)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestOptions"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "502": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/portal/requests": {
+      "post": {
+        "operationId": "createRequest",
+        "tags": [
+          "portal"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "summary": "Khách giao việc: tạo task trên Base trong nhóm “Yêu cầu từ khách hàng” (có kiểm tra trùng)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Đã tạo hoặc đã có",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "502": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/portal/pages": {
+      "post": {
+        "operationId": "createPage",
+        "tags": [
+          "portal"
+        ],
+        "security": [
+          {
+            "portalSession": [
+              "manager"
+            ]
+          }
+        ],
+        "summary": "Thêm Page (link nhúng https trong danh sách cho phép, hoặc file html ≤ 2MB). Chỉ manager",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PageInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Đã tạo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Created"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/portal/pages/{pageId}": {
+      "delete": {
+        "operationId": "deletePage",
+        "tags": [
+          "portal"
+        ],
+        "security": [
+          {
+            "portalSession": [
+              "manager"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "pageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/session": {
+      "post": {
+        "operationId": "adminLogin",
+        "tags": [
+          "admin"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Login"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Đã đăng nhập, đặt cookie cp_admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "adminLogout",
+        "tags": [
+          "admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/overview": {
+      "get": {
+        "operationId": "getAdminOverview",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "adminSession": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "summary": "Danh sách slug (đang mở / đã đóng), số liệu tổng, trạng thái và lịch sử pipeline",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOverview"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/pipeline/runs": {
+      "post": {
+        "operationId": "requestPipelineRun",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "adminSession": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "summary": "Yêu cầu pipeline chạy ngay (worker nhận trong ≤ 15 giây)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Đã xếp hàng",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queued"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "get": {
+        "operationId": "listPipelineRuns",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "adminSession": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "summary": "Lịch sử chạy pipeline, 10 dòng mỗi trang, mới nhất trước",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/dashboard": {
+      "get": {
+        "operationId": "getAdminDashboard",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "adminSession": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "summary": "Dashboard tổng quan mọi dự án đang mở: chỉ số gộp, xu hướng từ snapshot, bảng chỉ số từng dự án",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDashboard"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/projects/{projectId}/insights": {
+      "get": {
+        "operationId": "getProjectInsights",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "adminSession": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "summary": "Insight chi tiết của 1 dự án (kế hoạch vs thực tế, đúng hạn, quá hạn, rủi ro 7 ngày, tốc độ, dự báo, nhóm, người phụ trách, yêu cầu khách, chất lượng kế hoạch, xu hướng)",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Insights"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    }
+  }
+}
