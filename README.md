@@ -8,6 +8,19 @@ Webapp theo dõi tiến độ triển khai cho khách hàng. Mỗi project trong
 | `pipeline` | Chạy ngầm, kéo dữ liệu service Triển khai KH từ Base Project API (`extapis.base.vn`) về Postgres, không phụ thuộc vào webapp |
 | `web` | Backend API theo contract (`contract/openapi.json`) + giao diện webapp và trang quản trị. Frontend chỉ lấy dữ liệu qua API |
 
+## Demo và hướng dẫn sử dụng
+
+- **[docs/index.html](docs/index.html)**: hướng dẫn sử dụng từng màn hình, kèm video thao tác và ảnh chụp.
+- **[docs/demo.mp4](docs/demo.mp4)**: video demo khoảng 3 phút trên app đang chạy.
+- **[docs/images/](docs/images/)**: ảnh chụp từng thao tác. Mật khẩu khách và mã quản lý đã được làm mờ.
+
+## Cài đặt lần đầu
+
+1. Cài Docker Desktop.
+2. Tạo file token Base API tại `token/base_v3_project` (một dòng, chỉ chứa token). Thư mục `token/` không được commit.
+3. Chạy `./run.sh` (hoặc `.\run.ps1`). Lần đầu script tạo `.env` từ `.env.example` và sinh mật khẩu.
+4. Mở http://admin.localhost:4000, đăng nhập bằng `ADMIN_PASSWORD` trong `.env`, bấm **Đồng bộ dữ liệu**.
+
 ## Bật / tắt
 
 **Chỉ chạy bằng docker compose** qua `run.sh` (Git Bash, Linux, macOS) hoặc `run.ps1` (Windows PowerShell). Không có lệnh npm. Máy chỉ cần Docker Desktop (Compose v2), không cần cài Node hay Postgres.
@@ -17,7 +30,7 @@ Webapp theo dõi tiến độ triển khai cho khách hàng. Mỗi project trong
 | Build và khởi động (chạy lại sau mỗi lần sửa code) | `./run.sh` | `.\run.ps1` |
 | Trạng thái | `./run.sh --status` | `.\run.ps1 -Status` |
 | Xem log | `./run.sh --logs pipeline` | `.\run.ps1 -Logs -Arg pipeline` |
-| Chạy pipeline ngay (qua API) | `./run.sh --sync catalog` hoặc `--sync details` | `.\run.ps1 -Sync -Arg details` |
+| Đồng bộ dữ liệu (giống nút trên trang quản trị) | `./run.sh --sync catalog` hoặc `--sync details` | `.\run.ps1 -Sync -Arg details` |
 | Kiểm tra contract API | `./run.sh --test` | `.\run.ps1 -Test` |
 | Mở psql (vận hành, điều tra) | `./run.sh --psql` | `docker compose exec postgres psql -U portal` |
 | Dừng, giữ dữ liệu | `./run.sh --stop` | `.\run.ps1 -Stop` |
@@ -62,13 +75,13 @@ Lần chạy đầu, script tự tạo `.env` và sinh `ADMIN_PASSWORD`, `POSTGR
 | `getPortalView` | `GET /api/v1/portal` | Webapp: Tổng quan, Lộ trình, Công việc, Vấn đề, Trang |
 | `refreshPortal` | `POST /api/v1/portal/refresh` | Nút “Cập nhật” |
 | `getRequestOptions` / `createRequest` | `GET /api/v1/portal/request-options`, `POST /api/v1/portal/requests` | + Giao việc |
-| `createPage` / `deletePage` | `POST /api/v1/portal/pages`, `DELETE /api/v1/portal/pages/{id}` | + Page, icon 🗑 cạnh tên trang (chỉ manager) |
+| `createPage` / `deletePage` | `POST /api/v1/portal/pages`, `DELETE /api/v1/portal/pages/{id}` | + Trang, icon 🗑 cạnh tên trang (chỉ manager) |
 | `adminLogin` / `adminLogout` | `POST` / `DELETE /api/v1/admin/session` | Trang quản trị |
 | `getAdminOverview` | `GET /api/v1/admin/overview` | Trang quản trị: cổng đang mở, dự án đã đóng, trạng thái đồng bộ |
 | `getAdminDashboard` | `GET /api/v1/admin/dashboard` | Trang quản trị: tab Tổng quan (mọi dự án) |
 | `getProjectInsights` | `GET /api/v1/admin/projects/{projectId}/insights` | Trang quản trị: chi tiết 1 dự án |
 | `listPipelineRuns` | `GET /api/v1/admin/pipeline/runs?page=N` | Trang quản trị: lịch sử đồng bộ, 10 dòng/trang |
-| `requestPipelineRun` | `POST /api/v1/admin/pipeline/runs` | Trang quản trị, `run.sh --sync` |
+| `requestPipelineRun` | `POST /api/v1/admin/pipeline/runs` | Nút Đồng bộ dữ liệu, `run.sh --sync` |
 | `health` | `GET /readyz` | Vận hành |
 
 ## Pipeline (ELT Base Project → Postgres, chỉ service Triển khai KH)
@@ -80,14 +93,14 @@ Lần chạy đầu, script tự tạo `.env` và sinh `ADMIN_PASSWORD`, `POSTGR
 | `project` | Khi khách bấm “Cập nhật” hoặc giao việc | Làm mới 1 project, tối đa 1 lần / `REFRESH_COOLDOWN_SEC` | ~4 lần |
 
 - Đổi service đích bằng `BASE_SERVICE_GROUP` và `BASE_SERVICE_NAME` trong `.env`.
-- **Snapshot hằng ngày:** mỗi lần kéo chi tiết một project, pipeline ghi (hoặc ghi đè) số liệu của ngày hôm nay vào `project_snapshots`. Số liệu chỉ tính task cấp cao nhất, gồm: tổng, xong, xong muộn, quá hạn, đang làm, chưa bắt đầu, thiếu kế hoạch, yêu cầu của khách, %. Dùng cho xu hướng và so sánh với tuần trước.
+- **Snapshot theo ngày:** mỗi lần kéo chi tiết một project, pipeline ghi (hoặc ghi đè) số liệu của ngày hôm nay vào `project_snapshots`. Vì không chạy theo lịch, chỉ những ngày có đồng bộ mới có snapshot. Số liệu chỉ tính task cấp cao nhất, gồm: tổng, xong, xong muộn, quá hạn, đang làm, chưa bắt đầu, thiếu kế hoạch, yêu cầu của khách, %. Dùng cho xu hướng và so sánh với tuần trước.
 - **Thời điểm tiếp nhận yêu cầu của khách:** với task trong nhóm “Yêu cầu từ khách hàng” đã rời trạng thái nháp, pipeline đọc `task/get.activity` **một lần** và ghi `tasks.accepted_at`.
 - Project có trạng thái Hoàn thành (10) hoặc Lưu trữ (-1) được tính là **closed**: chuyển sang tab “Dự án đã đóng” ở trang quản trị và portal của khách bị đóng. Project mở lại thì tự trở về mục đang mở.
 - Bản ghi không còn trả về từ API được đánh dấu `is_deleted`, không xoá cứng.
 - Cột `raw` giữ nguyên bản ghi API để sau này dựng thêm báo cáo không phải kéo lại.
 - Bộ giới hạn tốc độ: tối đa `BASE_API_RATE_PER_MIN` lần gọi/phút cho mỗi tiến trình. Gặp `429` thì chờ theo `Retry-After`. Base cho 200 lần/10 phút mỗi token và 1000 lần/giờ mỗi workspace.
-- Mọi lần chạy được ghi vào bảng `sync_runs` và hiện ở tab **Pipeline** của trang quản trị.
-- **Thời gian chạy ước tính:** `details` tốn khoảng 4 lần gọi cho mỗi project đang mở. Với 15 lần/phút thì 1000 project mất khoảng 4–5 giờ, vẫn trong một đêm.
+- Mọi lần chạy được ghi vào bảng `sync_runs` và hiện ở tab **Đồng bộ dữ liệu** của trang quản trị.
+- **Thời gian chạy ước tính:** `details` tốn khoảng 4 lần gọi cho mỗi project đang mở. Với 15 lần/phút thì 1000 project mất khoảng 4–5 giờ cho một lần bấm đồng bộ.
 
 ## Bảng dữ liệu
 
@@ -111,8 +124,10 @@ Migration nằm trong `migrations/*.sql` và tự chạy khi `web` hoặc `pipel
 
 Chỉ có ở **trang quản trị**, không hiện cho khách. Tab Tổng quan gồm:
 
+- **Bộ lọc:** tìm theo tên hoặc slug; lọc theo kế hoạch (Nhanh hơn / Đúng / Chậm / Chưa đủ dữ liệu); chỉ dự án có việc quá hạn, dự báo trễ hạn, có yêu cầu chờ; sắp xếp (rủi ro cao trước, tiến độ, quá hạn, dự báo xong, tên). Khi lọc, chỉ số và biểu đồ tính lại theo các dự án đang hiện (trừ xu hướng).
+- **Khối tiến độ chung** và **số dự án theo từng nhãn kế hoạch**.
 - **Chỉ số gộp mọi dự án đang mở:** tiến độ chung, số dự án chậm kế hoạch, số dự án có nguy cơ trễ hạn, quá hạn, đến hạn 7 ngày, tỷ lệ đúng hạn, yêu cầu chờ tiếp nhận, % thiếu kế hoạch.
-- **So với tuần trước** và **xu hướng % hoàn thành** (từ snapshot).
+- **Biểu đồ:** phân bố dự án theo kế hoạch, tiến độ từng dự án (có vạch kế hoạch), xu hướng % hoàn thành (từ snapshot); nhãn so với tuần trước.
 - **Bảng chỉ số từng dự án.** Bấm vào một dòng để xem insight chi tiết của dự án đó.
 
 Insight tính ở backend (`lib/insights.js`), trả qua `getAdminDashboard` / `getProjectInsights`. Chỉ tính task cấp cao nhất, không tính task lưu trữ.
@@ -144,17 +159,19 @@ Insight tính ở backend (`lib/insights.js`), trả qua `getAdminDashboard` / `
 
 ## Webapp
 
-- **Trang quản trị** http://admin.localhost:4000, gồm 3 tab:
-  - *Tổng quan*: dashboard báo cáo.
+- **Trang quản trị** http://admin.localhost:4000:
+  - Nút **Đồng bộ dữ liệu** trên header: quét dự án (tạo slug cho dự án mới, chuyển dự án đã đóng) rồi kéo công việc của mọi dự án đang mở. Khoá lại trong lúc đang chạy.
+  - *Tổng quan*: dashboard báo cáo có bộ lọc.
   - *Cổng đang mở*: tên miền con, link, mật khẩu khách, mã quản lý.
   - *Dự án đã đóng*.
-  - *Đồng bộ dữ liệu*: lịch chạy, nút chạy ngay, lịch sử phân trang 10 dòng.
+  - *Đồng bộ dữ liệu*: trạng thái pipeline, lịch sử chạy phân trang 10 dòng.
 
-  Trang này không tạo được slug.
+  Trang này không tạo được slug: slug chỉ sinh ra từ dữ liệu Base khi đồng bộ.
 - **Webapp của project** http://&lt;slug&gt;.localhost:4000, menu gồm:
-  - **Lộ trình triển khai**: Tổng quan, Lộ trình, Tasks, Issues, + Giao việc.
-  - Các **Page** tuỳ chỉnh.
-  - **+ Page**: chỉ hiện khi đăng nhập bằng mã quản lý.
+  - **Lộ trình triển khai**: Tổng quan, Lộ trình (Gantt theo nhóm, lọc theo khoảng ngày, xem theo Tuần / Tháng), Công việc, Vấn đề, + Giao việc.
+  - Các **Trang** tuỳ chỉnh (link nhúng hoặc file HTML).
+  - **+ Trang** và icon **🗑** cạnh tên trang để xoá: chỉ hiện khi đăng nhập bằng mã quản lý (người phụ trách dự án).
+  - Nút **Cập nhật**: làm mới riêng dự án này từ Base (tối đa 1 lần / `REFRESH_COOLDOWN_SEC`).
 - Trình duyệt không mở được `*.localhost` thì dùng `http://localhost:4000/?portal=<slug>`.
 
 ## Cấu trúc
@@ -169,13 +186,22 @@ lib/contract.js                  đọc contract, kiểm tra request/response
 lib/store.js                     đọc/ghi Postgres cho web
 lib/base-api.js                  gọi Base API + giới hạn tốc độ, tạo yêu cầu
 lib/db.js, lib/config.js         kết nối DB + migration, đọc .env
+lib/insights.js                  tính insight cho dashboard
+lib/i18n.js                      thông báo lỗi VI / EN theo X-Lang
 pipeline/worker.js, sync.js      pipeline ELT chạy ngầm
 migrations/                      schema Postgres
 public/api-client.js             client API duy nhất của frontend
 public/portal.html, admin.html   giao diện
+public/ui.js, style.css          từ điển VI / EN, định dạng, biểu đồ, giao diện sáng / tối
+docs/                            hướng dẫn sử dụng (index.html), video demo, ảnh chụp
 tests/contract.test.js           kiểm tra contract
 token/                           token Base API (không commit, mount read-only vào container)
 ```
+
+## Lưu ý vận hành
+
+- **Không chạy theo lịch:** project mới hoặc đã đóng chỉ được cập nhật khi admin bấm **Đồng bộ dữ liệu**. Lần khởi động đầu với database trống, pipeline tự kéo 1 lần.
+- Không commit `.env`, `.env.backups/` và `token/` (đã có trong `.gitignore`).
 
 ## Giới hạn hiện tại của Base API
 
@@ -183,4 +209,3 @@ token/                           token Base API (không commit, mount read-only 
 - Chưa tạo được nhóm công việc qua API: nhóm “Yêu cầu từ khách hàng” phải tạo tay trên Base.
 - `task/create` chỉ nhận board Tasks: yêu cầu loại Issue được tạo thành task có tiền tố `[Issue]`.
 - Chưa có API tra tên người dùng: người phụ trách hiện dạng `user #id`.
-- Không chạy theo lịch: project mới hoặc đã đóng chỉ được cập nhật khi admin bấm **Đồng bộ dữ liệu** (lần khởi động đầu với database trống sẽ tự kéo 1 lần).

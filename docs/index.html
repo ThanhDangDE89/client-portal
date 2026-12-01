@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cổng khách hàng – Hướng dẫn</title>
+<style>
+:root{color-scheme:light;--bg:#f5f6f8;--surface:#fff;--fg:#1c2230;--muted:#5d6577;--line:#e2e5eb;--accent:#1e6fd9;--violet:#7c4dd6;--ok:#1e8a44;--warn:#b56f00;--chip:#eef1f5}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#14161c;--surface:#1d2029;--fg:#e8eaf0;--muted:#9aa1b2;--line:#2f3340;--accent:#5b9bf0;--violet:#a98bf0;--ok:#4cc38a;--warn:#e0a43a;--chip:#272b36}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#14161c;--surface:#1d2029;--fg:#e8eaf0;--muted:#9aa1b2;--line:#2f3340;--accent:#5b9bf0;--violet:#a98bf0;--ok:#4cc38a;--warn:#e0a43a;--chip:#272b36}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 "Segoe UI",system-ui,-apple-system,sans-serif}
+a{color:var(--accent)}
+.hero{background:linear-gradient(120deg,#1e6fd9,#7c4dd6 60%,#0f8b8d);color:#fff;padding:56px 16px 64px}
+.wrap{max-width:1080px;margin:0 auto;padding:0 16px}
+.hero h1{margin:0 0 8px;font-size:clamp(28px,4vw,40px);line-height:1.2}
+.hero p{margin:0;max-width:720px;opacity:.92;font-size:17px}
+.pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.pills span{background:rgba(255,255,255,.16);border-radius:999px;padding:4px 14px;font-size:13.5px}
+nav.toc{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+nav.toc .wrap{display:flex;gap:4px;overflow-x:auto;padding-top:8px;padding-bottom:8px}
+nav.toc a{white-space:nowrap;text-decoration:none;color:var(--muted);padding:6px 12px;border-radius:8px;font-size:14px}
+nav.toc a:hover{background:var(--chip);color:var(--fg)}
+section{padding:40px 0 8px}
+h2{font-size:24px;margin:0 0 6px}
+h3{font-size:18px;margin:28px 0 8px}
+.lead{color:var(--muted);margin:0 0 20px}
+.video{margin-top:-36px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px;box-shadow:0 12px 40px rgba(20,30,60,.15)}
+.video video{display:block;width:100%;border-radius:10px;background:#000}
+.video p{margin:10px 4px 2px;color:var(--muted);font-size:13.5px}
+.cards{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px}
+.card b{display:block;margin-bottom:4px}
+.card small{color:var(--muted)}
+.role{border-top:4px solid var(--c)}
+.step{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:24px;align-items:start;margin:22px 0;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px}
+.step .n{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;font-size:14px;margin-right:8px}
+.step h4{margin:0 0 8px;font-size:16.5px;display:flex;align-items:center}
+.step ul{margin:6px 0 0;padding-left:20px}.step li{margin:3px 0}
+.step figure{margin:0}
+.step img{display:block;width:100%;border-radius:10px;border:1px solid var(--line);cursor:zoom-in}
+.step figcaption{font-size:12.5px;color:var(--muted);margin-top:6px}
+@media (max-width:820px){.step{grid-template-columns:1fr}}
+.note{border-left:4px solid var(--warn);background:color-mix(in srgb,var(--warn) 10%,var(--surface));border-radius:10px;padding:12px 16px;margin:16px 0}
+code{background:var(--chip);border-radius:5px;padding:1px 6px;font-size:13.5px}
+table{width:100%;border-collapse:collapse;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:14.5px}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--chip);font-weight:600}
+.tw{overflow-x:auto}
+footer{color:var(--muted);font-size:13px;padding:40px 0 60px}
+.lb{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center;padding:16px;z-index:50;cursor:zoom-out}
+.lb img{max-width:100%;max-height:100%;border-radius:8px}
+.lb.on{display:flex}
+.theme{position:absolute;top:14px;right:16px;background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:8px;padding:6px 12px;cursor:pointer;font:inherit;font-size:13px}
+</style>
+</head>
+<body>
+<header class="hero" style="position:relative">
+  <button class="theme" id="th" type="button">◐ Sáng / Tối</button>
+  <div class="wrap">
+    <h1>Cổng khách hàng – Hướng dẫn sử dụng</h1>
+    <p>Mỗi dự án trong dịch vụ <b>Triển khai KH</b> (nhóm Data) trên Base Project có một webapp riêng để khách hàng theo dõi tiến độ, xem lộ trình và gửi yêu cầu ngược về Base. Đội vận hành theo dõi mọi dự án ở trang quản trị.</p>
+    <div class="pills"><span>Dữ liệu từ Base Project API</span><span>Tự tạo tên miền con cho từng dự án</span><span>Dashboard có bộ lọc</span><span>Sáng / Tối · VI / EN</span></div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="video">
+    <video controls preload="metadata" poster="images/02-quan-tri-tong-quan.png">
+      <source src="demo.mp4" type="video/mp4">
+      Trình duyệt không phát được video. <a href="demo.mp4">Tải video demo</a>.
+    </video>
+    <p>▶ Video demo khoảng 3 phút, quay trên app đang chạy với dữ liệu thật: trang quản trị → cổng khách hàng → người phụ trách thêm và xoá trang. Mật khẩu và mã quản lý được làm mờ.</p>
+  </div>
+</div>
+
+<nav class="toc"><div class="wrap">
+  <a href="#vai-tro">Ai dùng gì</a><a href="#quan-tri">Trang quản trị</a><a href="#khach">Cổng khách hàng</a><a href="#phu-trach">Người phụ trách</a><a href="#du-lieu">Dữ liệu cập nhật thế nào</a><a href="#van-hanh">Khởi động</a><a href="#gioi-han">Giới hạn</a>
+</div></nav>
+
+<main class="wrap">
+<section id="vai-tro">
+  <h2>Ai dùng gì</h2>
+  <p class="lead">Có 3 vai trò, mỗi vai trò đăng nhập bằng một loại mật khẩu khác nhau.</p>
+  <div class="cards">
+    <div class="card role" style="--c:var(--accent)"><b>Quản trị viên (đội vận hành)</b><small>http://admin.localhost:4000 · mật khẩu <code>ADMIN_PASSWORD</code></small><p>Xem dashboard mọi dự án, danh sách cổng, dự án đã đóng, bấm đồng bộ dữ liệu.</p></div>
+    <div class="card role" style="--c:var(--ok)"><b>Khách hàng</b><small>http://&lt;slug&gt;.localhost:4000 · mật khẩu khách</small><p>Xem tổng quan, lộ trình, công việc, vấn đề của dự án mình; gửi yêu cầu cho đội triển khai.</p></div>
+    <div class="card role" style="--c:var(--violet)"><b>Người phụ trách dự án</b><small>cùng địa chỉ với khách · mã quản lý</small><p>Mọi quyền của khách, cộng thêm thêm trang (link nhúng hoặc file HTML) và xoá trang.</p></div>
+  </div>
+</section>
+
+<section id="quan-tri">
+  <h2>Trang quản trị</h2>
+  <p class="lead">Tên miền con được tạo tự động từ Base khi đồng bộ. Trang quản trị không tạo hay sửa slug.</p>
+
+  <div class="step"><div><h4><span class="n">1</span>Đăng nhập</h4><ul><li>Mở <code>http://admin.localhost:4000</code>.</li><li>Nhập <code>ADMIN_PASSWORD</code> (nằm trong file <code>.env</code> trên máy chủ).</li><li>Có thể đổi giao diện sáng/tối và VI/EN ngay ở màn đăng nhập.</li></ul></div>
+    <figure><img src="images/01-quan-tri-dang-nhap.png" alt="Màn đăng nhập trang quản trị" loading="lazy"></figure></div>
+
+  <div class="step"><div><h4><span class="n">2</span>Tổng quan mọi dự án</h4><ul><li>Khối đầu trang: tiến độ chung và số dự án <b>nhanh hơn / đúng / chậm</b> kế hoạch.</li><li>Ô chỉ số: dự án chậm, có nguy cơ trễ hạn, việc quá hạn, tỷ lệ đúng hạn, yêu cầu chờ tiếp nhận, % thiếu kế hoạch. Màu xanh là ổn, cam cần chú ý, đỏ là xấu.</li><li>Biểu đồ phân bố, tiến độ từng dự án (vạch đứng là mức kế hoạch), xu hướng % hoàn thành.</li><li>Bảng chỉ số từng dự án ở cuối trang.</li></ul></div>
+    <figure><img src="images/02-quan-tri-tong-quan.png" alt="Dashboard tổng quan" loading="lazy"></figure></div>
+
+  <div class="step"><div><h4><span class="n">3</span>Bộ lọc</h4><ul><li>Tìm theo tên hoặc slug.</li><li>Lọc theo nhãn kế hoạch; tick <i>Có việc quá hạn</i>, <i>Dự báo trễ hạn</i>, <i>Có yêu cầu chờ</i>.</li><li>Sắp xếp: rủi ro cao trước, tiến độ, quá hạn, dự báo xong, tên.</li><li>Chỉ số và biểu đồ tính lại theo các dự án đang lọc. <b>Bỏ lọc</b> để về ban đầu, <b>Tải lại</b> để lấy số mới.</li></ul></div>
+    <figure><img src="images/03-quan-tri-tong-quan-bo-loc.png" alt="Bộ lọc dashboard" loading="lazy"></figure></div>
+
+  <div class="step"><div><h4><span class="n">4</span>Chi tiết một dự án</h4><ul><li>Bấm vào một dòng trong bảng (hoặc thanh tiến độ của dự án).</li><li>Xem tiến độ so với kế hoạch, tỷ lệ đúng hạn, việc quá hạn, rủi ro 7 ngày tới, tốc độ hoàn thành, dự báo ngày xong, điểm nghẽn theo nhóm, khối lượng từng người, yêu cầu của khách.</li><li>Bấm <b>← Quay lại tổng quan</b> để trở về.</li></ul></div>
+    <figure><img src="images/04-quan-tri-chi-tiet-du-an.png" alt="Chi tiết dự án" loading="lazy"></figure></div>
+
+  <div class="step"><div><h4><span class="n">5</span>Cổng đang mở</h4><ul><li>Danh sách tên miền con, dự án trên Base, <b>mật khẩu khách</b> (gửi cho khách) và <b>mã quản lý</b> (gửi cho người phụ trách dự án).</li><li>Bấm vào tên miền con để mở cổng của dự án.</li></ul></div>
+    <figure><img src="images/05-quan-tri-cong-dang-mo.png" alt="Danh sách cổng đang mở" loading="lazy"><figcaption>Mật khẩu và mã quản lý được làm mờ trong ảnh.</figcaption></figure></div>
+
+  <div class="step"><div><h4><span class="n">6</span>Dự án đã đóng</h4><ul><li>Dự án có trạng thái Hoàn thành hoặc Lưu trữ trên Base tự chuyển sang đây ở lần đồng bộ kế tiếp.</li><li>Cổng của khách bị đóng. Nếu dự án mở lại trên Base, cổng tự quay về mục đang mở.</li></ul></div>
+    <figure><img src="images/06-quan-tri-du-an-da-dong.png" alt="Dự án đã đóng" loading="lazy"></figure></div>
+
+  <div class="step"><div><h4><span class="n">7</span>Đồng bộ dữ liệu</h4><ul><li>Nút <b>⟳ Đồng bộ dữ liệu</b> trên header: quét dự án (tạo slug cho dự án mới, chuyển dự án đã đóng), rồi kéo toàn bộ công việc của các dự án đang mở. Nút khoá lại trong lúc chạy.</li><li>Tab <i>Đồng bộ dữ liệu</i>: trạng thái pipeline và lịch sử chạy, 10 dòng mỗi trang.</li></ul></div>
+    <figure><img src="images/07-quan-tri-dong-bo-du-lieu.png" alt="Đồng bộ dữ liệu" loading="lazy"></figure></div>
+
+  <div class="step"><div><h4><span class="n">8</span>Sáng / Tối và VI / EN</h4><ul><li>Nút ◐ ☀ ☾ đổi giao diện (theo hệ thống, sáng, tối).</li><li>Nút VI / EN đổi ngôn ngữ. Lựa chọn được nhớ trên trình duyệt của từng người.</li><li>Dữ liệu lấy từ Base (tên dự án, tên công việc) giữ nguyên, không dịch.</li></ul></div>
+    <figure><img src="images/08-quan-tri-giao-dien-toi.png" alt="Giao diện tối" loading="lazy"><figcaption>Giao diện tối. Bản tiếng Anh: <a href="images/09-quan-tri-tieng-anh.png">xem ảnh</a>.</figcaption></figure></div>
+</section>
+
+<section id="khach">
+  <h2>Cổng khách hàng</h2>
+  <p class="lead">Địa chỉ dạng <code>http://&lt;slug&gt;.localhost:4000</code>. Nếu trình duyệt không mở được, dùng <code>http://localhost:4000/?portal=&lt;slug&gt;</code>.</p>
+
+  <div class="step"><div><h4><span class="n">1</span>Đăng nhập</h4><ul><li>Khách nhập <b>mật khẩu khách</b> do đội vận hành gửi.</li></ul></div>
+    <figure><img src="images/10-khach-dang-nhap.png" alt="Đăng nhập cổng khách hàng" loading="lazy"></figure></div>
+
+  <div class="step"><div><h4><span class="n">2</span>Tổng quan</h4><ul><li>% tiến độ, việc quá hạn, đang làm, hoàn thành muộn, khoảng thời gian dự án.</li><li>Phân bố theo trạng thái và tiến độ từng nhóm công việc.</li><li>Danh sách việc quá hạn và đến hạn trong 7 ngày.</li><li>Nút <b>Cập nhật</b> trên header lấy dữ liệu mới nhất của riêng dự án này từ Base.</li></ul></div>
+    <figure><img src="images/11-khach-tong-quan.png" alt="Tổng quan dự án" loading="lazy"></figure></div>
+
+  <div class="step"><div><h4><span class="n">3</span>Lộ trình</h4><ul><li>Gantt theo nhóm công việc, mặc định từ ngày bắt đầu sớm nhất tới hạn chót muộn nhất.</li><li>Đổi <b>Từ ngày / Đến ngày</b> để lọc; <b>Mặc định</b> để quay về.</li><li>Xem theo <b>Tháng</b> hoặc <b>Tuần</b>; <b>Hôm nay</b> cuộn tới ngày hiện tại (vạch đỏ nét đứt).</li><li>Bấm tên nhóm để mở danh sách công việc bên trong.</li></ul></div>
+    <figure><img src="images/13-khach-lo-trinh-mo-nhom.png" alt="Lộ trình" loading="lazy"></figure></div>
+
+  <div class="step"><div><h4><span class="n">4</span>Công việc và Vấn đề</h4><ul><li>Công việc xếp theo thứ tự: <b>quá hạn → đang làm → hoàn thành</b>.</li><li>Việc xong sau hạn chót có nhãn vàng <b>Hoàn thành muộn</b>.</li><li>Tab Vấn đề hiện các issue của dự án.</li></ul></div>
+    <figure><img src="images/14-khach-cong-viec.png" alt="Danh sách công việc" loading="lazy"></figure></div>
+
+  <div class="step"><div><h4><span class="n">5</span>+ Giao việc</h4><ul><li>Khách gửi yêu cầu, hệ thống tạo công việc ngay trên Base, trong nhóm <b>“Yêu cầu từ khách hàng”</b> của dự án.</li><li>Chỉ cần điền trường có dấu *: tên yêu cầu, người yêu cầu. Các trường khác của Base (mô tả, ngày, ưu tiên, người thực hiện…) có thể bỏ trống.</li><li>Bên phải là danh sách yêu cầu đã gửi và trạng thái xử lý.</li></ul></div>
+    <figure><img src="images/16-khach-giao-viec.png" alt="Form giao việc" loading="lazy"></figure></div>
+</section>
+
+<section id="phu-trach">
+  <h2>Người phụ trách dự án</h2>
+  <p class="lead">Đăng nhập cùng địa chỉ với khách nhưng dùng <b>mã quản lý</b>. Header hiện chữ “Người phụ trách dự án”.</p>
+
+  <div class="step"><div><h4><span class="n">1</span>+ Trang</h4><ul><li>Đặt tên trang, chọn <b>Link nhúng</b> (Looker Studio, Google Docs, Figma, YouTube, base.vn) hoặc <b>Nhập file HTML</b>.</li><li>Link phải là https và thuộc tên miền được phép (<code>EMBED_ALLOW</code>).</li><li>Trang mới hiện trên thanh menu cho khách xem.</li></ul></div>
+    <figure><img src="images/17-quan-ly-them-trang.png" alt="Thêm trang" loading="lazy"></figure></div>
+
+  <div class="step"><div><h4><span class="n">2</span>Xoá trang</h4><ul><li>Bấm icon <b>🗑</b> cạnh tên trang trên thanh menu rồi xác nhận.</li><li>Khách không thấy icon này.</li></ul></div>
+    <figure><img src="images/18-quan-ly-trang-va-nut-xoa.png" alt="Trang và nút xoá" loading="lazy"></figure></div>
+</section>
+
+<section id="du-lieu">
+  <h2>Dữ liệu cập nhật thế nào</h2>
+  <div class="tw"><table>
+    <tr><th>Khi nào</th><th>Việc gì xảy ra</th></tr>
+    <tr><td>Admin bấm <b>Đồng bộ dữ liệu</b></td><td>Quét các dự án của dịch vụ Triển khai KH: dự án mới được tạo slug, dự án đã đóng chuyển sang “Dự án đã đóng”. Sau đó kéo nhóm, công việc, vấn đề của mọi dự án đang mở và ghi ảnh chụp số liệu của ngày hôm đó.</td></tr>
+    <tr><td>Khách bấm <b>Cập nhật</b> hoặc gửi yêu cầu</td><td>Làm mới riêng dự án đó (tối đa 1 lần mỗi 2 phút).</td></tr>
+    <tr><td>Lần đầu khởi động, database trống</td><td>Pipeline tự đồng bộ 1 lần.</td></tr>
+  </table></div>
+  <div class="note">Hệ thống <b>không chạy theo lịch</b>. Biểu đồ xu hướng và phần “so với tuần trước” chỉ có số ở những ngày đã bấm đồng bộ.</div>
+</section>
+
+<section id="van-hanh">
+  <h2>Khởi động (cho kỹ thuật)</h2>
+  <ul>
+    <li>Cần Docker Desktop. Đặt token Base API vào <code>token/base_v3_project</code> (không commit).</li>
+    <li>Chạy <code>./run.sh</code> (Git Bash) hoặc <code>.\run.ps1</code> (PowerShell). Lần đầu script tự tạo <code>.env</code> và sinh mật khẩu.</li>
+    <li>Kiểm tra: <code>./run.sh --status</code>, <code>./run.sh --test</code>. Chi tiết trong <a href="../README.md">README</a>.</li>
+  </ul>
+</section>
+
+<section id="gioi-han">
+  <h2>Giới hạn hiện tại</h2>
+  <ul>
+    <li>Base chưa có API đọc Roadmap: lộ trình dựng từ nhóm công việc và ngày của công việc.</li>
+    <li>Chưa tạo nhóm công việc qua API được: nhóm “Yêu cầu từ khách hàng” phải tạo tay trên mỗi dự án.</li>
+    <li>Yêu cầu loại Vấn đề được tạo thành công việc có tiền tố <code>[Issue]</code>.</li>
+    <li>Chưa có API tra tên người dùng: người phụ trách hiện dạng <code>user #id</code>.</li>
+  </ul>
+</section>
+<footer>Cổng khách hàng · tài liệu đi kèm mã nguồn trong thư mục <code>docs/</code>.</footer>
+</main>
+
+<div class="lb" id="lb"><img alt=""></div>
+<script>
+(function () {
+  var root = document.documentElement, KEY = 'cp_doc_theme';
+  try { var s = localStorage.getItem(KEY); if (s) root.setAttribute('data-theme', s); } catch (e) {}
+  document.getElementById('th').onclick = function () {
+    var dark = root.getAttribute('data-theme') ? root.getAttribute('data-theme') === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    var next = dark ? 'light' : 'dark'; root.setAttribute('data-theme', next);
+    try { localStorage.setItem(KEY, next); } catch (e) {}
+  };
+  var lb = document.getElementById('lb'), im = lb.querySelector('img');
+  document.querySelectorAll('.step img').forEach(function (i) { i.onclick = function () { im.src = i.src; im.alt = i.alt; lb.classList.add('on'); }; });
+  lb.onclick = function () { lb.classList.remove('on'); };
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') lb.classList.remove('on'); });
+})();
+</script>
+</body>
+</html>
